@@ -2,7 +2,7 @@
 name: pr-review-handoff
 description: Use when a change in this repo is ready for review (code, guards, docs or design spec), when sending work to the code review session, when another session's commits need a PR, when acting as the review session ("Family-planner iOS 코드 리뷰"), when a review or LGTM is posted on your PR, or before merging a PR.
 metadata:
-  version: 0.9.3
+  version: 0.10.0
   status: experimental
 ---
 
@@ -115,3 +115,4 @@ hook blocks shell expansion and checks the text for private terms.
 | Merging on green CI, or after a push that followed the LGTM | Merge only at the LGTM's head SHA. |
 | Merging while a check is still pending | `gh pr checks N --watch`, then merge. |
 | PR body file written in the same batch as `gh pr create` | Write it, read it back, then create the PR. |
+| Deleting a file in another session's checkout ("it is on develop") | Ask the user first. |
