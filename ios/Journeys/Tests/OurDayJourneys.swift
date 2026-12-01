@@ -96,6 +96,72 @@ final class OurDayJourneys: XCTestCase {
         XCTAssertFalse(day(store, ourDay)?.edit.blocks.contains { $0.kind == .school } ?? true)
     }
 
+    /// Issue 018 (UX review "change from tomorrow", #227): on Our day the grown-up moves the clock to
+    /// tomorrow, moves Kid A's Dinner 30 min earlier on Every time and saves; G5 opens on Tomorrow.
+    /// Today's home and Our day keep the old Dinner; tomorrow's Our day shows the new one, and the
+    /// next day the kid's home does too.
+    func testAChangeFromTomorrowKeepsTodayAndShowsFromTomorrow() async throws {
+        var data = WorldData.standard
+        data.family = "sample"
+        let world = World(data)
+        let store = world.store()
+        await store.send(.home(.task))
+        await store.receive(\.home.loaded)
+        let oldDinner = try XCTUnwrap(kidA(store)?.slots.first { $0.title == "Dinner" }?.start)
+
+        await store.send(.home(.pencilTapped))
+        await store.receive(\.parentAuthResponse)
+        let ourDay = try XCTUnwrap(store.state.path.ids.first)
+        await store.send(.path(.element(id: ourDay, action: .ourDay(.task))))
+        await store.receive(\.path[id: ourDay].ourDay.loaded)
+        XCTAssertEqual(day(store, ourDay)?.kid, SeedData.kidA.id)
+
+        // The day button, then tomorrow in the picker.
+        let tomorrow = world.today.adding(days: 1, calendar: world.calendar)
+        await store.send(.path(.element(id: ourDay, action: .ourDay(.dayButtonTapped))))
+        await store.send(.path(.element(id: ourDay, action: .ourDay(.pickerDayTapped(tomorrow)))))
+        XCTAssertEqual(day(store, ourDay)?.day, tomorrow)
+
+        // Dinner 30 min earlier, on Every time.
+        let dinner = try XCTUnwrap(day(store, ourDay)?.edit.blocks.first { $0.title == "Dinner" })
+        XCTAssertEqual(dinner.start, oldDinner)
+        await store.send(.path(.element(id: ourDay, action: .ourDay(.sliceTapped(start: dinner.start)))))
+        await store.send(.path(.element(id: ourDay, action: .ourDay(.scopeTapped(.allDays)))))
+        let newDinner = oldDinner - 30
+        await store.send(.path(.element(id: ourDay, action: .ourDay(.startPicked(
+            tomorrow.date(minute: newDinner, calendar: world.calendar))))))
+
+        // G5 opens on the day on the clock: Tomorrow.
+        await store.send(.path(.element(id: ourDay, action: .ourDay(.saveTapped))))
+        XCTAssertEqual(day(store, ourDay)?.fromWhen, .next)
+        XCTAssertEqual(day(store, ourDay)?.allDaysFrom, tomorrow)
+        XCTAssertEqual(day(store, ourDay)?.fromWhenTabs.map(\.1), ["Today", "Tomorrow", "Date"])
+        await store.send(.path(.element(id: ourDay, action: .ourDay(.fromWhenSaveTapped))))
+        await store.receive(\.path[id: ourDay].ourDay.saved)
+        await store.receive(\.home.loaded)
+
+        // Saved from tomorrow: the old template keeps today.
+        let routines = world.family.value.routines.filter { $0.kid == SeedData.kidA.id }
+        XCTAssertTrue(routines.contains { $0.from == tomorrow }, "a template from tomorrow")
+        XCTAssertEqual(kidA(store)?.slots.first { $0.title == "Dinner" }?.start, oldDinner, "today's home keeps the old time")
+        XCTAssertEqual(day(store, ourDay)?.edit.blocks.first { $0.title == "Dinner" }?.start, newDinner,
+                       "tomorrow's Our day shows the new time")
+
+        // Our day on today still reads the old Dinner.
+        await store.send(.path(.element(id: ourDay, action: .ourDay(.dayButtonTapped))))
+        await store.send(.path(.element(id: ourDay, action: .ourDay(.pickerTodayTapped))))
+        XCTAssertEqual(day(store, ourDay)?.day, world.today)
+        XCTAssertEqual(day(store, ourDay)?.edit.blocks.first { $0.title == "Dinner" }?.start, oldDinner)
+
+        // The next morning the kid's home shows the new time.
+        let nextMorning = try XCTUnwrap(world.calendar.date(byAdding: .day, value: 1, to: world.now))
+        await store.send(.home(.tick(nextMorning)))
+        await store.receive(\.home.reload)
+        await store.receive(\.home.loaded)
+        XCTAssertEqual(store.state.home.today, tomorrow)
+        XCTAssertEqual(kidA(store)?.slots.first { $0.title == "Dinner" }?.start, newDinner)
+    }
+
     private func day(_ store: TestStoreOf<AppFeature>, _ id: StackElementID) -> OurDayFeature.State? {
         guard case let .ourDay(day)? = store.state.path[id: id] else { return nil }
         return day
