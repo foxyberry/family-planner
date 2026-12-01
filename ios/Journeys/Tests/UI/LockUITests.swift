@@ -5,26 +5,27 @@ import XCTest
 final class LockUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
-    private func home() -> (XCUIApplication, clock: XCUIElement, missions: XCUIElement) {
+    private func home() -> (XCUIApplication, clock: XCUIElement, pencil: XCUIElement) {
         let app = TestApp.launch(family: "sample")
-        let missions = app.buttons["Missions"]
-        XCTAssertTrue(missions.waitForExistence(timeout: 20), "the kids' home")
-        // The clock face: Kid A's "School" sits at its centre at 7:30 on a school day.
-        return (app, app.staticTexts["School"], missions)
+        // The pencil (board G0) is on the kids' home by day and night; its picture names it.
+        let pencil = app.buttons["pencil"]
+        XCTAssertTrue(pencil.waitForExistence(timeout: 20), "the kids' home")
+        // The clock face: its hub shows the weekday at the centre (Tuesday, `TestApp.now`).
+        return (app, app.staticTexts["Tuesday"], pencil)
     }
 
     func testAShortPressOnTheClockDoesNothing() {
-        let (_, clock, missions) = home()
+        let (_, clock, pencil) = home()
         clock.press(forDuration: 0.5)
         sleep(3)
-        XCTAssertTrue(missions.exists, "still on the home")
+        XCTAssertTrue(pencil.exists, "still on the home")
     }
 
     /// Face ID is skipped (`-fpSkipFaceID`), so the hold alone opens Our day.
     func testHoldingTheClockTwoSecondsOpensOurDay() {
-        let (app, clock, missions) = home()
+        let (app, clock, pencil) = home()
         clock.press(forDuration: 2.5)
-        let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: missions)
+        let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: pencil)
         wait(for: [gone], timeout: 10)
         XCTAssertTrue(app.staticTexts["Our day"].exists)
         XCTAssertTrue(app.buttons["Settings"].exists)
