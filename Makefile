@@ -23,7 +23,7 @@ OPEN_URL = $(if $(OPEN),--payload-url familyplanner://$(OPEN))
 SIMULATOR   = $(shell xcrun simctl list devices "iOS $(SIM_OS)" available -j \
                 | python3 -c "import sys,json; devs=[d for ds in json.load(sys.stdin)['devices'].values() for d in ds if '$(SIM_DEVICE)' == d['name']]; print(devs[0]['udid'] if devs else '')" 2>/dev/null)
 
-.PHONY: build run device test test-one test-affected ui-test ux-sweep ux-states driver-check swiftlint snapshots snapshots-record sim-stop stop-dev-sims art art-private private xcodeproj clean clean-expunge fmt lint \
+.PHONY: build run device test test-one test-affected ui-test ux-sweep ux-states driver-check swiftlint snapshots snapshots-record sim-stop stop-dev-sims art art-scenes art-private private xcodeproj clean clean-expunge fmt lint \
         check-prereqs setup setup-ios board
 
 # =============================================================================
@@ -183,6 +183,11 @@ xcodeproj:
 # Regenerate the public crayon kit (v0 of every drawing slot). Same input, same files.
 art:
 	cd tools/crayon-art && npm ci --no-audit --no-fund && node kit.js . ../../ios/KitArt/Resources/KitArt.xcassets
+
+# The holiday scenes behind the home clock (spec A1 "Holiday scene"): build/scenes/, git-ignored.
+# Debug builds bundle build/scenes/holiday/ when it is there. Needs the installed Google Chrome.
+art-scenes:
+	@bash scripts/art-scenes.sh
 
 # Build the local-only override catalog from git-ignored ios/KitArt/Private/<slot>.svg.
 art-private:

@@ -1,0 +1,31 @@
+load("@build_bazel_rules_apple//apple:resources.bzl", "apple_resource_bundle")
+load("//:project.bzl", "BUNDLE_ID")
+load("//ios:build_defs.bzl", "fp_swift_library")
+
+# Spec A1 "Holiday scene", "Dev and tests": Debug builds carry the scenes `make art-scenes` wrote to
+# build/scenes/holiday/ (none when it has not run, as on CI); Release (-c opt) carries none, since
+# the Apple-hosted Background Assets pack delivers them there (issue 023).
+config_setting(
+    name = "release",
+    values = {"compilation_mode": "opt"},
+)
+
+apple_resource_bundle(
+    name = "HolidayScenesResources",
+    bundle_id = BUNDLE_ID + ".scenes",
+    infoplists = ["ResourceBundle-Info.plist"],
+    resources = select({
+        ":release": [],
+        "//conditions:default": ["//:holiday_scenes"],
+    }),
+)
+
+fp_swift_library(
+    name = "HolidayScenesLive",
+    data = [":HolidayScenesResources"],
+    visibility = ["//ios:__pkg__"],
+    deps = [
+        "//ios/Clients/HolidayScenes",
+        "@swiftpkg_swift_composable_architecture//:ComposableArchitecture",
+    ],
+)

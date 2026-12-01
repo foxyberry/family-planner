@@ -388,6 +388,13 @@ final class ComponentSnapshotTests: XCTestCase {
         snap(PieClock(sectors: day, now: 1000, hub: .init(face: KidFace.Badge(face: "kidGirl", colorIndex: 0), weekday: "Tuesday", time: "4:40", period: "pm", holiday: nil)).padding(110))
     }
 
+    /// Spec A1 "Holiday scene" at half size: the stand-in scene fades over its right fifth, under a
+    /// paper disc where the clock goes.
+    func testHolidayBackdrop() throws {
+        let image = try XCTUnwrap(HolidayBackdrop.sampleImage())
+        snap(HolidayBackdrop(image: image, s: 0.5))
+    }
+
     func testPieClockEmpty() {
         snap(PieClock(sectors: [], now: nil, hub: .init(face: KidFace.Badge(face: "kidGirl", colorIndex: 0), weekday: "Tuesday", time: "4:40", period: "pm", holiday: nil)).padding(110))
     }

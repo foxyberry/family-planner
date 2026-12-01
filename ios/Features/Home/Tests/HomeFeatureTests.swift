@@ -4,6 +4,7 @@ import DesignSystem
 import Domain
 import Foundation
 import HolidayProvider
+import HolidayScenes
 import Home
 import KitArt
 import Localization
@@ -29,7 +30,7 @@ final class HomeFeatureTests: XCTestCase {
 
     private func store(on day: Day, minute: Int, snapshot: ScheduleSnapshot? = nil,
                        holidays: [Holiday] = [], schoolClosed: Set<Day> = [],
-                       breaks: [Day: String] = [:]) -> TestStoreOf<HomeFeature> {
+                       breaks: [Day: String] = [:], scenes: [ScenePicture] = []) -> TestStoreOf<HomeFeature> {
         let snapshot = snapshot ?? self.snapshot()
         let store = TestStore(initialState: HomeFeature.State()) {
             HomeFeature()
@@ -40,6 +41,7 @@ final class HomeFeatureTests: XCTestCase {
             $0.scheduleStore.windowMissions = { kid, date, window in WindowMissions(kid: kid, date: date, window: window) }
             $0.holidays.holidays = { _ in holidays }
             $0.schoolDirectory.calendar = { _, _ in SchoolCalendar(closed: schoolClosed.union(breaks.keys), breaks: breaks) }
+            $0.holidayScenes.picture = { name in scenes.first { $0.fileName == name } }
         }
         store.exhaustivity = .off
         return store
@@ -443,5 +445,48 @@ final class HomeFeatureTests: XCTestCase {
         await holiday.receive(\.loaded)
         XCTAssertEqual(holiday.state.clockHub.holiday, "Example Day")
         XCTAssertNil(holiday.state.clockHub.face)
+    }
+
+    /// Spec A1 "Holiday scene": a public holiday shows its own scene by day, none at night; a holiday
+    /// whose scene this build lacks shows none.
+    func testAPublicHolidayShowsItsSceneByDay() async throws {
+        let image = try XCTUnwrap(HolidayBackdrop.sampleImage())
+        let christmas = ScenePicture(fileName: "christmas-day", image: image)
+        let store = store(on: wednesday, minute: 600, holidays: [Holiday(day: wednesday, name: "Christmas Day")],
+                          scenes: [christmas])
+        await store.send(.task)
+        await store.receive(\.loaded)
+        await store.receive(\.sceneLoaded)
+        XCTAssertEqual(store.state.shownScene?.fileName, "christmas-day")
+        let night = self.store(on: wednesday, minute: 1290, holidays: [Holiday(day: wednesday, name: "Christmas Day")],
+                               scenes: [christmas])
+        await night.send(.task)
+        await night.receive(\.loaded)
+        await night.receive(\.sceneLoaded)
+        XCTAssertEqual(night.state.look, .night)
+        XCTAssertNil(night.state.shownScene, "hidden in the night look")
+
+        let other = self.store(on: wednesday, minute: 600, holidays: [Holiday(day: wednesday, name: "Example Day")],
+                               scenes: [christmas])
+        await other.send(.task)
+        await other.receive(\.loaded)
+        await other.receive(\.sceneLoaded)
+        XCTAssertNil(other.state.shownScene, "no file for this holiday: no scene")
+    }
+
+    /// The beach when every school kid is in a school break; none on a school day.
+    func testTheBeachShowsWhenEverySchoolKidIsOff() async throws {
+        let image = try XCTUnwrap(HolidayBackdrop.sampleImage())
+        let beach = ScenePicture(fileName: HolidayScene.schoolBreak, image: image)
+        let store = store(on: wednesday, minute: 600, breaks: [wednesday: "Holidays"], scenes: [beach])
+        await store.send(.task)
+        await store.receive(\.loaded)
+        await store.receive(\.sceneLoaded)
+        XCTAssertEqual(store.state.shownScene?.fileName, HolidayScene.schoolBreak)
+
+        let school = self.store(on: wednesday, minute: 600, scenes: [beach])
+        await school.send(.task)
+        await school.receive(\.loaded)
+        XCTAssertNil(school.state.shownScene)
     }
 }

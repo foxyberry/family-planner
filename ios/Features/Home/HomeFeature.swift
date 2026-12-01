@@ -4,6 +4,7 @@ import DesignSystem
 import Domain
 import Foundation
 import HolidayProvider
+import HolidayScenes
 import KitArt
 import Localization
 import ScheduleStore
@@ -103,6 +104,10 @@ public struct HomeFeature {
         public var isPublicHoliday = false
         /// Today's public holiday's name ("Deepavali"), from the bundled list.
         public var holidayName: String?
+        /// Spec A1 "Holiday scene": today's scene, when there is one and this build has its file.
+        public var scene: ScenePicture?
+        /// The scene behind the clock: by day only (spec "Right panel at night").
+        public var shownScene: ScenePicture? { look == .day ? scene : nil }
 
         /// Every kid's items today, for the missions and Bring of their outings.
         public var items: [ScheduleItem] = []
@@ -294,6 +299,8 @@ public struct HomeFeature {
         case missionRowTapped(Kid.ID, ListRef)
         /// Today's lists checked against their done marks.
         case listsChecked(Set<KidList>)
+        /// Today's holiday scene arrived (or none).
+        case sceneLoaded(ScenePicture?)
         /// Spec A1 "Kid chips": the clock turns to this kid's day and the others' rows fade for 10 s.
         case kidChipTapped(Kid.ID)
         /// 10 s passed after the last touch: back to the family view.
@@ -307,6 +314,7 @@ public struct HomeFeature {
     @Dependency(\.continuousClock) var clock
     @Dependency(\.scheduleStore) var scheduleStore
     @Dependency(\.holidays) var holidays
+    @Dependency(\.holidayScenes) var holidayScenes
     @Dependency(\.schoolDirectory) var schoolDirectory
 
     public init() {}
@@ -380,6 +388,7 @@ public struct HomeFeature {
                     state.things = []
                     state.isPublicHoliday = false
                     state.holidayName = nil
+                    state.scene = nil
                     return .none
                 }
                 // G7 / G4: a school move or hours change whose day has come becomes the record, then the day reloads.
@@ -429,7 +438,12 @@ public struct HomeFeature {
                 state.bundles = snapshot.bundles
                 state.isPublicHoliday = family.publicHolidays.contains(today)
                 state.holidayName = family.holidayName(on: today)
-                return .merge(listChanged(&state), checkLists(state))
+                let scene = HolidayScene.fileName(on: today, kids: snapshot.kids, family: family)
+                return .merge(listChanged(&state), checkLists(state), loadScene(scene, &state))
+
+            case let .sceneLoaded(picture):
+                state.scene = picture
+                return .none
 
             case let .clockPressed(start):
                 state.heldSlotStart = start
@@ -486,6 +500,19 @@ public struct HomeFeature {
     }
 
     /// Reads today's done marks of every kid's lists (spec A1 "Highlight": only unfinished lists).
+    /// Spec A1 "Holiday scene": today's scene from the files this build carries; none when there is
+    /// no scene today or no file for it, so home never waits.
+    private func loadScene(_ fileName: String?, _ state: inout State) -> Effect<Action> {
+        guard let fileName else {
+            state.scene = nil
+            return .none
+        }
+        guard fileName != state.scene?.fileName else { return .none }
+        return .run { [holidayScenes] send in
+            await send(.sceneLoaded(holidayScenes.picture(fileName)))
+        }
+    }
+
     private func checkLists(_ state: State) -> Effect<Action> {
         guard let today = state.today else { return .none }
         let lists = state.things.filter { $0.inDays == 0 }.flatMap { thing in

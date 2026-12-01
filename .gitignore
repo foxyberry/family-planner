@@ -8,6 +8,8 @@ xcuserdata/
 
 # Swift Package Manager
 .build/
+# Generated holiday scenes (make art-scenes)
+/build/
 .swiftpm/
 
 # Private, never published (this is a public repo)

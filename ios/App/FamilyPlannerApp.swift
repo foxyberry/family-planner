@@ -14,6 +14,8 @@ import DebugTools
 #endif
 import HolidayProvider
 import HolidayProviderLive
+import HolidayScenes
+import HolidayScenesLive
 import KeyboardClient
 import KeyboardClientLive
 import ParentAuthClient
@@ -31,6 +33,7 @@ final class AppDelegate: AppDelegateBase {
         dependencies.deviceLook = .live
         dependencies.keyboard = .live
         dependencies.holidays = .live
+        dependencies.holidayScenes = .live
         dependencies.scheduleStore = .live(directory: .applicationSupportDirectory)
         dependencies.schoolDirectory = .live
         dependencies.bus = .live(key: DeviceConfig.bundled?.usableBusKey)
