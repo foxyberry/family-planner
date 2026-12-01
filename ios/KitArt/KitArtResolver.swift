@@ -12,7 +12,9 @@ public protocol KitArtResolving: Sendable {
 }
 
 public extension KitArtResolving {
-    func showsPublicDrawing(for slot: KitSlot) -> Bool { true }
+    /// Off unless the resolver says so: a resolver that draws its own pictures has no kit rigs or
+    /// runs, so its pictures hop as a whole (review of #217).
+    func showsPublicDrawing(for slot: KitSlot) -> Bool { false }
     func drawnBottom(for slot: KitSlot) -> CGFloat { 1 }
 }
 
