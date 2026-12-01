@@ -2,7 +2,7 @@
 name: tca-feature
 description: Use when adding or changing a screen, reducer, State, model or view in ios/Features or ios/AppCore, adding a new service, client, system framework, network API or persisted store under ios/Clients, deciding where a piece of logic or copy belongs, or when outside_data (SwiftLint), check-view-values.sh, check-journeys.sh or check-kid-screens.sh blocks a push.
 metadata:
-  version: 0.13.1
+  version: 0.14.0
   status: experimental
 ---
 
@@ -93,17 +93,18 @@ var stored: School?; var place: Place = .school
 | `value in view code` or `view_values` | add a non-optional State computed property (copy via `strings.tr`) and a test; a ternary on `store` or nil becomes a State property or a part's flag (`captionedRow(hasCaption:)`); drop the file from `scripts/view-values-pending.txt` when clean |
 | `no journey reaches X` | drive it from a journey (`ios/Journeys/Tests/README.md`); unlist it in `scripts/journeys-pending.txt` |
 | `hard-coded copy in …` / `key not in the catalog` / `unused catalog key` | add the key to the catalog and use `strings.tr` in State; remove keys nothing uses; a non-copy literal (bundle name) ends with `// copy-ok: <reason>` |
-| `passes n argument(s) but its value has m placeholder(s)` | one key has two meanings: give the new screen its own key |
+| `passes n argument(s) but its value has m placeholder(s)` | one key has two meanings: give the new screen its own key; a `GlyphText` format key read in State passes `"%@"` (`strings.tr("day.details", "%@")`) |
 | `raw text input in …` | use `CrayonField`; a raw `TextField` prompt follows the window's dark scheme |
 
 ## Common mistakes
-- Passing `Date()` or `Calendar.current` into a Live value from `bootstrap`: it then ignores the time machine and the reference time zone.
 - Deciding in the view because "it is just one ternary": the choice is then untested, and it drifts from the reducer's guard.
 - Copy assembled or looked up in views: it cannot be swapped or tested. Tests can set `$0.localizer = .keys` to check which key a State picks.
 - Reading `@Dependency(\.localizer)` in a State computed property: a view evaluating it gets the default. Store the value (`Localizer.injected`) once.
 - Mapping one enum onto another with `X(rawValue: y.rawValue)!` (a Domain kind onto a DesignSystem style): a new case then traps on screen, not in a build. Map with a `switch` or a fallback, and test every `allCases` value.
 - `TestStore` with `exhaustivity = .off`: each `send` skips the received actions not yet asserted, so `receive` an effect's actions before the next `send`.
-- A debug switch or fixture inside a feature (`#if DEBUG` state, a debug-only action, a board setup in a reducer): it ships in the feature's shape and drifts from the real flow. Give the value as a dependency that `DebugModel.install` swaps (as the time machine swaps `\.date`), keep fixtures in DebugTools, and reach the screen through the app's normal actions. `check-debug-boundary.sh` blocks the rest.
+- A fixture or board setup in a reducer: it drifts from the real flow. Keep fixtures in DebugTools and reach the screen through the app's normal actions (CLAUDE.md, `ios/DebugTools`).
 - Fixed test dates on a public holiday: 9 Nov 2026 (Deepavali observed) is a Sunday-template day in the app. Check the holiday list before a weekday fixture becomes a "school day" check, on the iPad too.
 - A reducer that resets state on `textChanged`: a `TextField` sends its text again when it loses focus (a card hiding the keyboard), so ignore an unchanged text. Check field-plus-card flows on the iPad.
+- `\.path[id: 0]` in a second `TestStore` of one test: StackState ids keep counting, so read `store.state.path.ids`.
+- Any sleep slot taken as the night: the night ends at 1440; a nap ends before it.
 - `self.property` inside `LockIsolated(...)` in a test: the `Sendable` autoclosure captures `self` and the test does not build. Use statics (`SeedData.kidA.id`) or a local `let`.
