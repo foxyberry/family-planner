@@ -2,7 +2,7 @@
 name: bazel-ios
 description: Builds, tests, runs and troubleshoots the iPad app with Bazel 8 and the Makefile on an 8 GB Mac - make build/test/run/device/lint/fmt/sim-stop, signed builds on a real iPad, single-target bazel test with simulator flags, user.bazelrc memory caps, one-simulator rule, buildifier, adding Swift packages through Package.swift and MODULE.bazel, rules version bumps, and common Bazel/rules_apple errors. Use when running or fixing builds or tests, editing BUILD.bazel, .bzl, MODULE.bazel, .bazelrc or the Makefile, or when the simulator or Bazel server misbehaves.
 metadata:
-  version: 0.12.0
+  version: 0.13.0
   status: experimental
 ---
 
@@ -10,14 +10,14 @@ metadata:
 
 ## 8 GB rules
 
-- `make test`, `test-one` (and `test-affected`) and `snapshots` shut down other simulators (a dev simulator next to
-  the test one makes tests fail) and keep the test one booted: the next run skips a 15-20 s boot. Look at changes on the iPad (`make device`).
+- `make test`, `test-one` (and `test-affected`) and `snapshots` shut down other simulators (a second one
+  makes tests fail) and keep the test one booted. Look at changes on the iPad (`make device`).
 - Shut down idle Bazel servers of other projects: `cd <other repo> && bazel shutdown`.
 - "Another command is running" means wait; Bazel serializes commands in one workspace.
 - If memory pressure stays red during a cold build, set `common --local_resources=cpu=2` in
   `user.bazelrc` (git-ignored; created from `user.bazelrc.example` by `make setup`).
-- The test simulator is `BAZEL_TEST_<device>_<os>`; `make run` shuts all simulators down first.
-  `make sim-stop` when done. Never address a simulator as `booted`: use its UDID.
+- `make run` uses the test simulator `BAZEL_TEST_<device>_<os>` too (same `SIM_DEVICE`), so it stays
+  booted; a test run replaces the dev app. Never address a simulator as `booted`: use its UDID.
 
 ## Simulator Face ID (parent mode)
 

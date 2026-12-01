@@ -20,8 +20,14 @@ LAUNCH_ARGS = $(if $(NOW),-fpNow $(NOW)) $(if $(SPEED),-fpSpeed $(SPEED)) $(if $
 # OPEN=missions opens a screen deep link (familyplanner://missions) on launch. Grown-up boards
 # (OPEN=c2, debug builds) open after the unlock; SKIP_FACE_ID=1 passes it on a simulator only.
 OPEN_URL = $(if $(OPEN),--payload-url familyplanner://$(OPEN))
+# One simulator for tests and the app (8 GB Mac): `make run` uses the tests' own
+# BAZEL_TEST_<device>_<os> simulator (//ios:test_runner finds it by that name), so it stays booted
+# between runs and test runs. A test run installs its copy of the app over the dev one; the next
+# `make run` puts the dev build back. Pass the same SIM_DEVICE to run and to tests.
+SIM_NAME    = BAZEL_TEST_$(SIM_DEVICE)_$(SIM_OS)
+SIM_RUNTIME = com.apple.CoreSimulator.SimRuntime.iOS-$(subst .,-,$(SIM_OS))
 SIMULATOR   = $(shell xcrun simctl list devices "iOS $(SIM_OS)" available -j \
-                | python3 -c "import sys,json; devs=[d for ds in json.load(sys.stdin)['devices'].values() for d in ds if '$(SIM_DEVICE)' == d['name']]; print(devs[0]['udid'] if devs else '')" 2>/dev/null)
+                | python3 -c "import sys,json; devs=[d for ds in json.load(sys.stdin)['devices'].values() for d in ds if '$(SIM_NAME)' == d['name']]; print(devs[0]['udid'] if devs else '')" 2>/dev/null)
 
 .PHONY: build run device test test-one test-affected ui-test ux-sweep ux-states driver-check swiftlint snapshots snapshots-record sim-stop stop-dev-sims art art-private private xcodeproj clean clean-expunge fmt lint \
         check-prereqs setup setup-ios board
@@ -35,20 +41,22 @@ build:
 	$(IOS_BAZEL) build $(PUBLIC_FLAGS) $(APP_TARGET)
 
 # Build first, then boot the simulator, so Bazel and the Simulator never compete
-# for memory at the same time (8 GB Mac). Tests leave their own BAZEL_TEST_* simulator
-# running, so shut everything down first and address the dev simulator by its UDID.
+# for memory at the same time (8 GB Mac). The app runs on the tests' simulator (SIM_NAME), made
+# here when no test has made it yet; any other booted simulator is shut down, this one stays up.
 # The app's files all carry the 1980 build time, so an install can skip a new binary of the
 # same size (as on the iPad, see `device`); a touched copy in bazel-sim always installs.
 run: build
 	@APP=$$(find bazel-bin/ios -name "$(APP_NAME).app" -type d | head -1) && \
 	rm -rf bazel-sim && mkdir bazel-sim && cp -R "$$APP" bazel-sim/ && chmod -R u+w bazel-sim && \
 	find bazel-sim -exec touch {} + && \
-	xcrun simctl shutdown all 2>/dev/null; \
-	xcrun simctl boot "$(SIMULATOR)" 2>/dev/null || true && \
+	SIM="$(SIMULATOR)" && \
+	if [ -z "$$SIM" ]; then SIM=$$(xcrun simctl create "$(SIM_NAME)" "$(SIM_DEVICE)" "$(SIM_RUNTIME)"); fi && \
+	for udid in $(BOOTED_DEV_SIMS); do xcrun simctl shutdown "$$udid"; done; \
+	xcrun simctl boot "$$SIM" 2>/dev/null || true && \
 	open -a Simulator && \
-	xcrun simctl install "$(SIMULATOR)" bazel-sim/$(APP_NAME).app && \
-	xcrun simctl launch --terminate-running-process "$(SIMULATOR)" $(BUNDLE_ID) $(LAUNCH_ARGS) \
-	$(if $(OPEN),&& sleep 3 && xcrun simctl openurl "$(SIMULATOR)" familyplanner://$(OPEN))
+	xcrun simctl install "$$SIM" bazel-sim/$(APP_NAME).app && \
+	xcrun simctl launch --terminate-running-process "$$SIM" $(BUNDLE_ID) $(LAUNCH_ARGS) \
+	$(if $(OPEN),&& sleep 3 && xcrun simctl openurl "$$SIM" familyplanner://$(OPEN))
 
 # Build, sign and install on a real iPad, by cable or over the same Wi-Fi once it has been
 # paired by cable. With a free Apple ID the
