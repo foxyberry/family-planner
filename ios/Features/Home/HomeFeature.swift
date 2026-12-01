@@ -308,6 +308,7 @@ public struct HomeFeature {
     }
 
     private enum ChipID: Hashable { case timer }
+    private enum SceneID: Hashable { case load }
 
     @Dependency(\.calendar) var calendar
     @Dependency(\.date) var date
@@ -499,20 +500,22 @@ public struct HomeFeature {
         }
     }
 
-    /// Reads today's done marks of every kid's lists (spec A1 "Highlight": only unfinished lists).
     /// Spec A1 "Holiday scene": today's scene from the files this build carries; none when there is
-    /// no scene today or no file for it, so home never waits.
+    /// no scene today or no file for it, so home never waits. A newer day's load cancels an older
+    /// one, so yesterday's scene never arrives after midnight (or a time-machine jump).
     private func loadScene(_ fileName: String?, _ state: inout State) -> Effect<Action> {
         guard let fileName else {
             state.scene = nil
-            return .none
+            return .cancel(id: SceneID.load)
         }
-        guard fileName != state.scene?.fileName else { return .none }
+        guard fileName != state.scene?.fileName else { return .cancel(id: SceneID.load) }
         return .run { [holidayScenes] send in
             await send(.sceneLoaded(holidayScenes.picture(fileName)))
         }
+        .cancellable(id: SceneID.load, cancelInFlight: true)
     }
 
+    /// Reads today's done marks of every kid's lists (spec A1 "Highlight": only unfinished lists).
     private func checkLists(_ state: State) -> Effect<Action> {
         guard let today = state.today else { return .none }
         let lists = state.things.filter { $0.inDays == 0 }.flatMap { thing in

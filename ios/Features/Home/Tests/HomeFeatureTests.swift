@@ -30,7 +30,8 @@ final class HomeFeatureTests: XCTestCase {
 
     private func store(on day: Day, minute: Int, snapshot: ScheduleSnapshot? = nil,
                        holidays: [Holiday] = [], schoolClosed: Set<Day> = [],
-                       breaks: [Day: String] = [:], scenes: [ScenePicture] = []) -> TestStoreOf<HomeFeature> {
+                       breaks: [Day: String] = [:], scenes: [ScenePicture] = [],
+                       sceneDelay: Duration = .zero) -> TestStoreOf<HomeFeature> {
         let snapshot = snapshot ?? self.snapshot()
         let store = TestStore(initialState: HomeFeature.State()) {
             HomeFeature()
@@ -41,7 +42,10 @@ final class HomeFeatureTests: XCTestCase {
             $0.scheduleStore.windowMissions = { kid, date, window in WindowMissions(kid: kid, date: date, window: window) }
             $0.holidays.holidays = { _ in holidays }
             $0.schoolDirectory.calendar = { _, _ in SchoolCalendar(closed: schoolClosed.union(breaks.keys), breaks: breaks) }
-            $0.holidayScenes.picture = { name in scenes.first { $0.fileName == name } }
+            $0.holidayScenes.picture = { name in
+                if sceneDelay > .zero { try? await Task.sleep(for: sceneDelay) }
+                return scenes.first { $0.fileName == name }
+            }
         }
         store.exhaustivity = .off
         return store
@@ -488,5 +492,20 @@ final class HomeFeatureTests: XCTestCase {
         await school.send(.task)
         await school.receive(\.loaded)
         XCTAssertNil(school.state.shownScene)
+    }
+
+    /// A scene still loading when the day changes never arrives: yesterday's scene stays away.
+    func testANewDayCancelsYesterdaysSceneLoad() async throws {
+        let image = try XCTUnwrap(HolidayBackdrop.sampleImage())
+        let christmas = ScenePicture(fileName: "christmas-day", image: image)
+        let store = store(on: tuesday, minute: 1439, holidays: [Holiday(day: tuesday, name: "Christmas Day")],
+                          scenes: [christmas], sceneDelay: .milliseconds(300))
+        await store.send(.task)
+        await store.receive(\.loaded)
+        await store.send(.tick(wednesday.date(minute: 0, calendar: calendar)))
+        await store.receive(\.loaded)
+        try await Task.sleep(for: .milliseconds(600))
+        await store.skipReceivedActions()
+        XCTAssertNil(store.state.scene)
     }
 }
