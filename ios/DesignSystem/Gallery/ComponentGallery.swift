@@ -179,6 +179,10 @@ public struct ComponentGallery: View {
                                            time: "3:45", period: "pm", holiday: nil))
                     .scaleEffect(0.5)
                     .frame(width: 480, height: 480)
+                    // A1 "Holiday scene" (E3x, layout v81): a stand-in scene, the real ones come from make art-scenes.
+                    if let scene = HolidayBackdrop.sampleImage() {
+                        HolidayBackdrop(image: scene, s: 0.4)
+                    }
                     // A1 (layout v81): the family's next things and the kid chips.
                     NextThingRow(time: .soon(number: "35", unit: "min", dots: 4), picture: .actSwim, title: "Swimming",
                                  faces: [KidFace.Badge(face: "kidGirl", colorIndex: 0)], hatch: .kid(0), size: .row,

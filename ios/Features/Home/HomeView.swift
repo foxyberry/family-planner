@@ -2,6 +2,7 @@ import ComposableArchitecture
 import CrayonKit
 import DesignSystem
 import Domain
+import HolidayScenes
 import KitArt
 import SwiftUI
 
@@ -25,6 +26,11 @@ public struct HomeView: View {
             // Boards A1 / A1k / E1 (layout v81), board × s: every part placed from HomeLayout.
             let layout = HomeLayout(sizing: sizing)
             ZStack(alignment: .topLeading) {
+                // Spec A1 "Holiday scene" (E3s, E3x): behind the clock, by day only.
+                if let scene = store.shownScene {
+                    HolidayBackdrop(image: scene.image, s: sizing.s)
+                        .place(topLeft: layout.scene.origin)
+                }
                 clockArea
                     .position(layout.clockCentre)
                 SkySwitch(look: store.look, isAnimating: store.isSkyAnimating) {

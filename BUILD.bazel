@@ -1,1 +1,12 @@
 # Root package — targets are defined in sub-packages.
+
+# Spec A1 "Holiday scene": the scenes `make art-scenes` writes (git-ignored build/); Debug builds
+# carry them through //ios/Clients/HolidayScenesLive. Empty until it runs.
+filegroup(
+    name = "holiday_scenes",
+    srcs = glob(
+        ["build/scenes/holiday/*.heic"],
+        allow_empty = True,
+    ),
+    visibility = ["//ios/Clients/HolidayScenesLive:__pkg__"],
+)

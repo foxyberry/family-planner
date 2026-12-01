@@ -17,6 +17,11 @@ public struct HomeLayout: Equatable, Sendable {
 
     // Clock and sky switch
     public var clockCentre: CGPoint { CGPoint(x: sizing.x(448), y: sizing.y(528)) }
+    /// Boards E3s / E3x (layout v81, `clock.clockArt.1`): the holiday scene fills the clock region,
+    /// 900 × 1032 from its top left.
+    public var scene: CGRect {
+        CGRect(origin: CGPoint(x: sizing.x(0), y: sizing.y(0)), size: CGSize(width: 900 * s, height: 1032 * s))
+    }
     /// 160 × 96, × s.
     public var skySwitch: CGRect {
         let height = sizing.kidCornerControl
