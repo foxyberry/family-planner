@@ -42,6 +42,17 @@ final class SchoolSearchTests: XCTestCase {
                        ["bay-international", "sunny-hill-primary", "sunny-park-primary", "sunny-park-secondary"])
     }
 
+    /// The Preschool search (issue 034): a centre that has not opened yet comes after the open ones.
+    func testOpenCentresBeforeUpcomingOnes() {
+        func centre(_ id: String, _ name: String, upcoming: Bool) -> SchoolEntry {
+            SchoolEntry(id: id, name: name, kind: .preschool(.childCare), area: nil, hasPrimary: false,
+                        followsMoeTerms: false, hours: nil, address: "1 Example Road", isUpcoming: upcoming,
+                        searchKeys: ["example care"])
+        }
+        let centres = [centre("a", "Example Care @ Alpha", upcoming: true), centre("b", "Example Care @ Beta", upcoming: false)]
+        XCTAssertEqual(SchoolSearch.matches("example care", in: centres).map(\.id), ["b", "a"])
+    }
+
     func testNoWordsNoMatches() {
         XCTAssertTrue(SchoolSearch.matches("  ", in: schools).isEmpty)
         XCTAssertTrue(SchoolSearch.matches("zebra", in: schools).isEmpty)

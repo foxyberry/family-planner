@@ -103,13 +103,24 @@ extension OtherFile.School {
 }
 
 /// Which calendar a kid's school follows: an MOE school by its level, a school with its own term
-/// dates by those, else "Use MOE school terms" (kindergarten level for a preschool), else none.
+/// dates by those, a preschool from the list by its type (a kindergarten the MOE kindergarten terms,
+/// child care its own closures), else "Use MOE school terms" (kindergarten level for a preschool),
+/// else none.
 struct SchoolCalendars: Sendable {
     var moeLevels: [String: SchoolEntry.MoeLevel]
     var own: [String: SchoolCalendar]
     var moe: @Sendable (MoeCalendarLevel) -> SchoolCalendar
+    var preschools: [String: SchoolEntry.PreschoolType]
+    /// Child and infant care: closed on public holidays, Teachers' Day and Children's Day.
+    var childCare: SchoolCalendar
 
     func calendar(for school: School, age: Int) -> SchoolCalendar {
+        if let id = school.directoryID, let type = preschools[id] {
+            switch type {
+            case .kindergarten: return moe(.kindergarten)
+            case .childCare: return childCare
+            }
+        }
         if let id = school.directoryID, let level = moeLevels[id] {
             return moe(MoeCalendarLevel.level(of: level, age: age))
         }

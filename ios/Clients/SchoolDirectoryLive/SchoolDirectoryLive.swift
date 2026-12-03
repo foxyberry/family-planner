@@ -5,11 +5,12 @@ import SchoolDirectory
 
 extension SchoolDirectory {
     /// The bundled lists (`Resources/`, see `SOURCE.md`): every MOE school from data.gov.sg with the
-    /// hours the school websites state, and, when a developer's machine has it, the git-ignored
-    /// international list (`Private/`, licence not decided yet).
+    /// hours the school websites state, and the git-ignored private lists (`Private/`, `make private`):
+    /// the international schools and the ECDA preschools.
     public static let live: SchoolDirectory = {
         let lists = BundledSchools.load()
-        return SchoolDirectory(schools: { lists.schools }, sources: { lists.sources }, calendar: { school, age in
+        return SchoolDirectory(schools: { lists.schools }, preschools: { lists.preschools },
+                               sources: { lists.sources }, calendar: { school, age in
             @Dependency(\.calendar) var calendar
             return lists.calendars(calendar).calendar(for: school, age: age)
         }, updated: { lists.updated })
@@ -19,12 +20,14 @@ extension SchoolDirectory {
 enum BundledSchools {
     struct Lists: Sendable {
         var schools: [SchoolEntry]
+        /// The Preschool search: the ECDA centres, then the international schools with early years.
+        var preschools: [SchoolEntry] = []
         var sources: [DataSource]
         /// The day the bundled school list was made (its `dataVersion`).
         var updated: Day?
         /// The school calendars for the app's calendar (read at call time).
         var calendars: @Sendable (Calendar) -> SchoolCalendars = { _ in
-            SchoolCalendars(moeLevels: [:], own: [:], moe: { _ in .none })
+            SchoolCalendars(moeLevels: [:], own: [:], moe: { _ in .none }, preschools: [:], childCare: .none)
         }
     }
 
@@ -33,21 +36,32 @@ enum BundledSchools {
         guard let moe = decode(MoeFile.self, "schools-sg", from: publicBundle) else { return Lists(schools: [], sources: []) }
         var schools = moe.schools.map { $0.entry(hours: hours[$0.id]?.hours) }
         let other = decode(OtherFile.self, "international-schools-sg", from: privateBundle)
-        schools += other?.schools.map(\.entry) ?? []
-        let sources = [moe.source, moe.geocoding].map {
+        let others = other?.schools.map(\.entry) ?? []
+        schools += others
+        let centres = decode(PreschoolFile.self, "preschools-sg", from: privateBundle)
+        let preschools = (centres?.entries ?? []) + others.filter(\.hasEarlyYears)
+        var types: [String: SchoolEntry.PreschoolType] = [:]
+        for entry in preschools { if case let .preschool(type) = entry.kind { types[entry.id] = type } }
+        let preschoolTypes = types
+        let rules = decode(PreschoolRulesFile.self, "preschool-calendar-rules", from: privateBundle)
+        var sources = [moe.source, moe.geocoding].map {
             DataSource(name: $0.name, attribution: $0.attribution, licenceURL: $0.licenceUrl)
         }
+        sources += (centres?.notices ?? []).filter { notice in !sources.contains { $0.name == notice.name } }
         let moeCalendar = decode(MoeCalendarFile.self, "moe-calendar", from: publicBundle)
         var levels: [String: SchoolEntry.MoeLevel] = [:]
         for entry in schools { if case let .moe(level) = entry.kind { levels[entry.id] = level } }
         let moeLevels = levels
         let updated = day(moe.dataVersion?.replacingOccurrences(of: ".", with: "-"))
-        return Lists(schools: schools, sources: sources, updated: updated, calendars: { calendar in
+        return Lists(schools: schools, preschools: preschools, sources: sources, updated: updated, calendars: { calendar in
             let own = Dictionary((other?.schools ?? []).compactMap { school in
                 school.calendar(calendar: calendar).map { (school.id, $0) }
             }, uniquingKeysWith: { first, _ in first })
+            // Child care's Teachers' Day and Children's Day take the MOE calendar's names.
+            let names = moeCalendar?.calendar(.primary, calendar: calendar).breaks ?? [:]
             return SchoolCalendars(moeLevels: moeLevels, own: own,
-                                   moe: { moeCalendar?.calendar($0, calendar: calendar) ?? .none })
+                                   moe: { moeCalendar?.calendar($0, calendar: calendar) ?? .none },
+                                   preschools: preschoolTypes, childCare: rules?.childCare(names: names) ?? .none)
         })
     }
 
@@ -219,7 +233,8 @@ struct OtherFile: Decodable, Versioned {
             SchoolEntry(id: id, name: name, kind: .other(curriculum: curriculum?.first), area: nil,
                         hasPrimary: levels.contains("primary"), followsMoeTerms: followsMoeTerms,
                         hours: dailyHours?.hours(checked: BundledSchools.day(checkedAt)),
-                        breakCount: (termDates?.first?.breaksAndHolidays ?? []).count, searchKeys: searchKeys)
+                        breakCount: (termDates?.first?.breaksAndHolidays ?? []).count,
+                        hasEarlyYears: levels.contains("early_years"), searchKeys: searchKeys)
         }
     }
 
