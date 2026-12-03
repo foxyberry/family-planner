@@ -2,13 +2,32 @@ import Foundation
 import Strings
 
 /// One school in the bundled school lists (spec "S2 · School"): the MOE list from data.gov.sg and,
-/// in a private build, the international and private schools. Public data only.
+/// in a private build, the international and private schools and the ECDA preschool list (spec
+/// "Where the kid goes in the day"). Public data only.
 public struct SchoolEntry: Identifiable, Hashable, Sendable {
     public enum Kind: Hashable, Sendable {
         /// An MOE school, by level.
         case moe(MoeLevel)
         /// An international or other private school, with its first curriculum when known.
         case other(curriculum: String?)
+        /// A preschool from the ECDA list, by its type (it decides the hours and closures).
+        case preschool(PreschoolType)
+    }
+
+    /// Spec S2 "Where the kid goes in the day": child and infant care open all year bar public
+    /// holidays, Teachers' Day and Children's Day; a kindergarten (MOE Kindergartens too) follows the
+    /// MOE terms.
+    public enum PreschoolType: Hashable, Sendable {
+        case childCare, kindergarten
+
+        /// The type default when the centre declares no hours ("ECDA standard hours"): child and
+        /// infant care 07:00–19:00; a kindergarten has none (its sessions vary), so nil.
+        public var standardHours: (start: Int, end: Int)? {
+            switch self {
+            case .childCare: (7 * 60, 19 * 60)
+            case .kindergarten: nil
+            }
+        }
     }
 
     public enum MoeLevel: Hashable, Sendable { case primary, primaryAndSecondary, secondary }
@@ -25,13 +44,20 @@ public struct SchoolEntry: Identifiable, Hashable, Sendable {
     public var hours: SchoolHours?
     /// How many breaks and holidays the school website lists (own term dates).
     public var breakCount: Int
+    /// A preschool's street address (many centres share a brand; the result row's second line).
+    public var address: String?
+    /// An international school with early years: also found by the Preschool search.
+    public var hasEarlyYears: Bool
+    /// A centre that has not opened yet: listed after the open ones.
+    public var isUpcoming: Bool
     /// `searchKeys` from the data, normalised as `SchoolSearch.normalise` does.
     public let keys: [String]
     let keyWords: [[String]]
     let normalisedName: String
 
     public init(id: String, name: String, kind: Kind, area: String?, hasPrimary: Bool, followsMoeTerms: Bool?,
-                hours: SchoolHours?, breakCount: Int = 0, searchKeys: [String]) {
+                hours: SchoolHours?, breakCount: Int = 0, address: String? = nil, hasEarlyYears: Bool = false,
+                isUpcoming: Bool = false, searchKeys: [String]) {
         self.id = id
         self.name = name
         self.kind = kind
@@ -40,6 +66,9 @@ public struct SchoolEntry: Identifiable, Hashable, Sendable {
         self.followsMoeTerms = followsMoeTerms
         self.hours = hours
         self.breakCount = breakCount
+        self.address = address
+        self.hasEarlyYears = hasEarlyYears
+        self.isUpcoming = isUpcoming
         let keys = (searchKeys + [name]).map(SchoolSearch.normalise).filter { !$0.isEmpty }
         self.keys = keys
         keyWords = keys.map { $0.split(separator: " ").map(String.init) }
@@ -66,6 +95,9 @@ public struct SchoolEntry: Identifiable, Hashable, Sendable {
             if let curriculum { text = L10n.tr("s2.school.with_area", text, curriculum) }
             if followsMoeTerms == false { text = L10n.tr("s2.school.with_area", text, L10n.tr("s2.school.own_terms")) }
             return text
+        case .preschool:
+            // The centre's address under its name (spec S2: a brand's centres differ only there).
+            return address ?? L10n.tr("s2.goes.preschool")
         }
     }
 }
@@ -112,7 +144,8 @@ public enum SchoolSearch {
     }
 
     /// Every typed word starts a word of one key, or the whole text equals a key (initials such as
-    /// "PLMGS"). Order: exact key, name prefix, word prefix; primary first; then A–Z. At most 8.
+    /// "PLMGS"). Order: exact key, name prefix, word prefix; open before upcoming; primary first;
+    /// then A–Z. At most 8.
     public static func matches(_ text: String, in schools: [SchoolEntry]) -> [SchoolEntry] {
         let query = normalise(text)
         let words = query.split(separator: " ").map(String.init)
@@ -127,6 +160,7 @@ public enum SchoolSearch {
         }
         return ranked.sorted { a, b in
             if a.rank != b.rank { return a.rank < b.rank }
+            if a.school.isUpcoming != b.school.isUpcoming { return !a.school.isUpcoming }
             if a.school.hasPrimary != b.school.hasPrimary { return a.school.hasPrimary }
             return a.school.name.localizedStandardCompare(b.school.name) == .orderedAscending
         }

@@ -7,6 +7,9 @@ import Domain
 public struct SchoolDirectory: Sendable {
     /// Every school, MOE and (in a private build) international, in no particular order.
     public var schools: @Sendable () async -> [SchoolEntry] = { [] }
+    /// What S2's Preschool search looks through (spec "Where the kid goes in the day"): every ECDA
+    /// centre (private build) and the international schools with early years.
+    public var preschools: @Sendable () async -> [SchoolEntry] = { [] }
     /// The open-data notices the licences ask the app to show.
     public var sources: @Sendable () async -> [DataSource] = { [] }
     /// The terms and closed days of a kid's school (MOE calendar by level, or the school's own
@@ -56,6 +59,17 @@ extension SchoolDirectory: TestDependencyKey {
                 SchoolEntry(id: "example-international", name: "Example International School", // copy-ok: preview data
                             kind: .other(curriculum: "IB PYP"), area: nil, hasPrimary: true, followsMoeTerms: false,
                             hours: nil, breakCount: 3, searchKeys: ["eis"]),
+            ]
+        },
+        preschools: {
+            [
+                SchoolEntry(id: "example-preschool-1", name: "Example Preschool @ Example Road", // copy-ok: preview data
+                            kind: .preschool(.childCare), area: nil, hasPrimary: false, followsMoeTerms: false,
+                            hours: SchoolHours(start: 420, end: 1140, checked: Day(year: 2026, month: 11, day: 9)),
+                            address: "1 Example Road", searchKeys: ["example preschool"]), // copy-ok: preview data
+                SchoolEntry(id: "example-kindergarten", name: "Example Kindergarten", // copy-ok: preview data
+                            kind: .preschool(.kindergarten), area: nil, hasPrimary: false, followsMoeTerms: true,
+                            hours: nil, address: "2 Example Street", searchKeys: ["example kindergarten"]), // copy-ok: preview data
             ]
         },
         sources: {
