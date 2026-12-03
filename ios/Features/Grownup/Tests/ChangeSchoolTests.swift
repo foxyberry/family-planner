@@ -230,7 +230,11 @@ final class ChangeSchoolTests: XCTestCase {
         await store.send(.placeTapped(.preschool))
         XCTAssertFalse(store.state.form.canContinuePreschool, "no name yet")
         await store.send(.preschoolNameChanged("Example Preschool"))
+        XCTAssertFalse(store.state.form.canContinuePreschool, "a search word is not a place yet")
+        XCTAssertTrue(store.state.form.isPreschoolListOpen, "the list shows its \"Not in the list?\" row")
+        await store.send(.preschoolNotListedTapped)
         XCTAssertTrue(store.state.form.canContinuePreschool, "the default drop-off and pick-up count")
+        XCTAssertEqual(store.state.form.preschoolCaption, "Not from the preschool list")
         XCTAssertEqual([store.state.form.dropOff, store.state.form.pickUp], [450, 900])
         await store.send(.dropOffPicked(Day(year: 2026, month: 1, day: 1).date(minute: 510, calendar: F.calendar)))
         await store.send(.pickUpPicked(Day(year: 2026, month: 1, day: 1).date(minute: 750, calendar: F.calendar)))
@@ -252,6 +256,30 @@ final class ChangeSchoolTests: XCTestCase {
         XCTAssertEqual(slice?.title, "Preschool")
         XCTAssertEqual(slice?.start, 510)
         XCTAssertEqual(slice?.end, 750)
+    }
+
+    /// G7 follows S2 (design session 2026-12-03): a school typed by hand counts only after "Not in
+    /// the list?", and then opens "Starts on" with S2's default hours.
+    func testASchoolTypedByHandNeedsNotInTheList() async {
+        let kids = LockIsolated<[Kid]>([]), routines = LockIsolated<[Routine]>([])
+        let store = store(savedKids: kids, savedRoutines: routines)
+        await store.send(.task)
+        await store.receive(\.loaded)
+        await store.send(.textChanged("Example Hill School"))
+        XCTAssertTrue(store.state.form.isSchoolListOpen)
+        XCTAssertTrue(store.state.form.matches.isEmpty)
+        XCTAssertFalse(store.state.form.canSave, "a search word is not a school")
+        await store.send(.schoolNotListedTapped)
+        XCTAssertFalse(store.state.form.isSchoolListOpen)
+        XCTAssertTrue(store.state.form.isShowingStartsOn)
+        XCTAssertEqual(store.state.form.cardTitle, "Example Hill School")
+        await store.send(.datePicked(Day(year: 2027, month: 1, day: 4).date(calendar: F.calendar)))
+        await store.send(.saveTapped)
+        await store.receive(\.saved)
+        let school = kids.value.last?.pendingSchool?.school
+        XCTAssertEqual(school?.name, "Example Hill School")
+        XCTAssertNil(school?.directoryID)
+        XCTAssertEqual([school?.start, school?.end, school?.arriveBy, school?.latest], [450, 900, 450, 460])
     }
 
     // MARK: Preschool search (spec S2 "Where the kid goes in the day", issue 034; G7 uses S2's parts)
@@ -341,6 +369,8 @@ final class ChangeSchoolTests: XCTestCase {
         await store.send(.preschoolNameChanged("Example Garden"))
         XCTAssertFalse(store.state.form.preschoolIsPicked, "typing drops the pick")
         XCTAssertNil(store.state.form.closuresRow, "a typed name has no closures row")
+        XCTAssertFalse(store.state.form.canContinuePreschool, "typing alone is a search")
+        await store.send(.preschoolNotListedTapped)
         XCTAssertTrue(store.state.form.canContinuePreschool)
         await store.send(.preschoolSaveTapped)
         await store.send(.datePicked(Day(year: 2026, month: 12, day: 1).date(calendar: F.calendar)))
