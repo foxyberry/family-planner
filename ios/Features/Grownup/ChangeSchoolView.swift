@@ -58,7 +58,7 @@ public struct ChangeSchoolView: View {
                     Task { @MainActor in fieldIsFocused = focused }
                 }
                 .onChange(of: keyboardTop) { _, top in
-                    if top != nil, fieldIsFocused, form.place == .school { searchFocus += 1 }
+                    if top != nil, fieldIsFocused, form.place != .home { searchFocus += 1 }
                 }
             }
             .frame(width: layout.form.width, height: layout.form.height, alignment: .top)
@@ -105,7 +105,7 @@ public struct ChangeSchoolView: View {
             }
             switch form.place {
             case .school: schoolSearch(form, layout)
-            case .preschool: preschoolRows(form)
+            case .preschool: preschoolRows(form, layout)
             case .home: EmptyView()
             }
             if let pending = form.pendingLine {
@@ -140,21 +140,56 @@ public struct ChangeSchoolView: View {
         .id(Self.searchID)
     }
 
-    /// S2's preschool rows: the typed name, then drop-off and pick-up.
-    @ViewBuilder private func preschoolRows(_ form: ChangeSchoolFeature.Form) -> some View {
+    /// S2's preschool rows (issue 034): the search over the preschool list (a typed name also
+    /// counts), the pick's address caption, Drop-off · "pick-up" · Pick-up with the hours' source,
+    /// then the closures check of a centre from the list.
+    @ViewBuilder private func preschoolRows(_ form: ChangeSchoolFeature.Form, _ layout: GrownupLayout) -> some View {
         ListRow(leading: form.preschoolLabel, minHeight: sizing.fieldHeight) {
             VStack(alignment: .leading, spacing: sizing(Spacing.xs)) {
                 CrayonField(form.preschoolPlaceholder,
-                            text: Binding(get: { form.preschoolName }, set: { store.send(.preschoolNameChanged($0)) }))
-                    .frame(width: sizing(400))
-                Text(form.preschoolHint).crayonType(.caption).foregroundStyle(CrayonColor.softText)
+                            text: Binding(get: { form.preschoolName }, set: { store.send(.preschoolNameChanged($0)) })) {
+                    if form.preschoolIsPicked { KitIcon(.playground, size: sizing(48)) }
+                }
+                .frame(width: sizing(400))
+                // A pick closes the keyboard, as on S2; typing keeps it up.
+                .keyboardHidden(when: form.preschoolIsPicked)
+                if !form.preschoolMatches.isEmpty {
+                    ResultListCard(rows: form.preschoolMatches.map { entry in
+                        .init(id: entry.id, title: entry.name,
+                              caption: entry.resultCaption(oneLine: layout.searchListHeight != nil)) {
+                            store.send(.preschoolPicked(entry))
+                        }
+                    }, visibleRows: 5, seed: 77, width: layout.controlWidth, fitHeight: layout.searchListHeight)
+                }
+                HStack(spacing: sizing(Spacing.xs)) {
+                    if form.preschoolIsPicked { CheckMark(isDone: true, size: 32) }
+                    Text(form.preschoolCaption).crayonType(.caption).foregroundStyle(CrayonColor.softText)
+                        .lineLimit(1).truncationMode(.tail)
+                }
             }
         }
+        .id(Self.searchID)
         ListRow(leading: form.hoursLabel, minHeight: sizing.fieldHeight) {
-            HStack(spacing: sizing(Spacing.s)) {
-                time(form, form.dropOff) { store.send(.dropOffPicked($0)) }
-                MarkerIcon(.arrowRight, size: sizing(40), color: CrayonColor.softText)
-                time(form, form.pickUp) { store.send(.pickUpPicked($0)) }
+            VStack(alignment: .leading, spacing: sizing(Spacing.xs)) {
+                HStack(spacing: sizing(Spacing.s)) {
+                    time(form, form.dropOff) { store.send(.dropOffPicked($0)) }
+                    Text(form.pickUpWord).crayonType(.caption).foregroundStyle(CrayonColor.softText)
+                    time(form, form.pickUp) { store.send(.pickUpPicked($0)) }
+                }
+                if let source = form.hoursSource {
+                    Text(source).crayonType(.caption).foregroundStyle(CrayonColor.softText)
+                }
+            }
+        }
+        if form.closuresRow != nil {
+            ListRow(leading: "", minHeight: sizing.tabHeight()) {
+                Button { store.send(.closuresRowTapped) } label: {
+                    HStack(spacing: sizing(Spacing.s)) {
+                        CheckMark(isDone: form.closuresIsOn, size: 48)
+                        Text(form.closuresText).crayonType(.body).foregroundStyle(CrayonColor.ink)
+                    }
+                }
+                .buttonStyle(.plain)
             }
         }
     }
