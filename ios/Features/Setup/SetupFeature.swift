@@ -180,7 +180,7 @@ public struct SetupFeature {
         /// A time wheel moved.
         case timePicked(TimeRow, Date)
         case moeTermsToggled
-        /// Child care: "Closed on Teachers' Day and Children's Day".
+        /// Child care: "Off on Teachers' & Children's Day".
         case closuresToggled
         case moeAnswered(Bool)
         // S3

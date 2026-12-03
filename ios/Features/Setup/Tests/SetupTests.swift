@@ -332,7 +332,7 @@ final class SetupTests: XCTestCase {
         await store.send(.goesToTapped(.school))
         XCTAssertEqual(store.state.schoolLabel, "School")
         await store.send(.goesToTapped(.preschool))
-        XCTAssertEqual(store.state.schoolLabel, "Preschool", "the field's label follows the place")
+        XCTAssertEqual(store.state.schoolLabel, "Centre", "the field's label follows the place")
         await store.send(.schoolTextChanged("Example Preschool"))
         XCTAssertTrue(store.state.tabKid?.school.isListOpen ?? false, "the preschool list opens")
         XCTAssertFalse(store.state.canGoNext, "a name from the list or typed by hand")
@@ -381,7 +381,7 @@ final class SetupTests: XCTestCase {
     }
 
     /// A child-care pick: its declared hours as Drop-off / Pick-up "From the ECDA listing", the
-    /// playground picture, the address caption and "Closed on Teachers' Day and Children's Day" on.
+    /// playground picture, the address caption and "Off on Teachers' & Children's Day" on.
     func testAChildCarePickPrefillsHoursAndClosures() async {
         let saved = LockIsolated<[ScheduleSnapshot]>([])
         let store = store(saved: saved)
@@ -399,7 +399,7 @@ final class SetupTests: XCTestCase {
         XCTAssertEqual([form?.start, form?.end], [420, 1110])
         XCTAssertEqual(form?.hoursSource, "From the ECDA listing")
         XCTAssertEqual(form?.termsRow, .closures(isOn: true))
-        XCTAssertEqual(store.state.termsCheckText, "Closed on Teachers' Day and Children's Day")
+        XCTAssertEqual(store.state.termsCheckText, "Off on Teachers' & Children's Day")
         await store.send(.closuresToggled)
         XCTAssertEqual(store.state.tabKid?.school.termsRow, .closures(isOn: false))
         XCTAssertTrue(store.state.canGoNext)

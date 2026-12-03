@@ -86,7 +86,7 @@ public struct SchoolForm: Equatable, Sendable {
     public var usesMoeTerms = false
     /// The pill tapped for that question (nil: none yet).
     public var moeAnswer: Bool?
-    /// Child care: "Closed on Teachers' Day and Children's Day" (on until the grown-up turns it off).
+    /// Child care: "Off on Teachers' & Children's Day" (on until the grown-up turns it off).
     public var closesOnSchoolHolidays = true
 
     public init() {}
@@ -134,7 +134,7 @@ public struct SchoolForm: Equatable, Sendable {
         /// After "Yes": the MOE check, which the grown-up can turn off again. A kindergarten from
         /// the preschool list starts with it on.
         case check(isOn: Bool)
-        /// Child care from the preschool list: "Closed on Teachers' Day and Children's Day".
+        /// Child care from the preschool list: "Off on Teachers' & Children's Day".
         case closures(isOn: Bool)
     }
 

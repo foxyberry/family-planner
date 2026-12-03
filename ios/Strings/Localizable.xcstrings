@@ -4077,7 +4077,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Preschool"
+            "value" : "Centre"
           }
         }
       }
@@ -4088,7 +4088,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Closed on Teachers' Day and Children's Day"
+            "value" : "Off on Teachers' & Children's Day"
           }
         }
       }
