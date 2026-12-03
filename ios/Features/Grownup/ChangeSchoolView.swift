@@ -129,11 +129,12 @@ public struct ChangeSchoolView: View {
                 CrayonField(form.schoolPlaceholder,
                             text: Binding(get: { form.text }, set: { store.send(.textChanged($0)) }))
                     .frame(width: sizing(400))
-                if !form.matches.isEmpty {
+                if form.isSchoolListOpen {
                     ResultListCard(rows: form.matches.map { entry in
                         .init(id: entry.id, title: entry.name,
                               caption: entry.resultCaption(oneLine: layout.searchListHeight != nil)) { store.send(.picked(entry)) }
-                    }, visibleRows: 5, seed: 77, width: layout.controlWidth, fitHeight: layout.searchListHeight)
+                    } + [.init(id: "not-listed", glyph: .plus, title: form.notListedTitle) { store.send(.schoolNotListedTapped) }],
+                    visibleRows: 5, seed: 77, width: layout.controlWidth, fitHeight: layout.searchListHeight)
                 }
             }
         }
@@ -152,14 +153,15 @@ public struct ChangeSchoolView: View {
                 }
                 .frame(width: sizing(400))
                 // A pick closes the keyboard, as on S2; typing keeps it up.
-                .keyboardHidden(when: form.preschoolIsPicked)
-                if !form.preschoolMatches.isEmpty {
+                .keyboardHidden(when: form.preschoolIsPicked || form.preschoolTypedByHand)
+                if form.isPreschoolListOpen {
                     ResultListCard(rows: form.preschoolMatches.map { entry in
                         .init(id: entry.id, title: entry.name,
                               caption: entry.resultCaption(oneLine: layout.searchListHeight != nil)) {
                             store.send(.preschoolPicked(entry))
                         }
-                    }, visibleRows: 5, seed: 77, width: layout.controlWidth, fitHeight: layout.searchListHeight)
+                    } + [.init(id: "not-listed", glyph: .plus, title: form.notListedTitle) { store.send(.preschoolNotListedTapped) }],
+                    visibleRows: 5, seed: 77, width: layout.controlWidth, fitHeight: layout.searchListHeight)
                 }
                 HStack(spacing: sizing(Spacing.xs)) {
                     if form.preschoolIsPicked { CheckMark(isDone: true, size: 32) }

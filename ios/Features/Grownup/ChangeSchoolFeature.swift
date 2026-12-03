@@ -85,6 +85,10 @@ public struct ChangeSchoolFeature {
         public var pickedYear: SchoolCalendar?
         public var text = ""
         public var matches: [SchoolEntry] = []
+        /// "Not in the list? Type the name" was tapped: the field's text is the new school (S2's rule:
+        /// a search word never becomes a place by itself; design session 2026-12-03).
+        public var schoolTypedByHand = false
+        public var preschoolTypedByHand = false
         public var picked: SchoolEntry?
         public var startsOn: StartsOn
         /// The "Goes to" tab: the kid's place now until a grown-up taps another.
@@ -161,13 +165,28 @@ public struct ChangeSchoolFeature {
         }
 
         public var preschoolIsPicked: Bool { pickedPreschool != nil }
+        /// The match list (with its "Not in the list?" row) shows from 2 letters until a pick or a typed name.
+        public var isSchoolListOpen: Bool {
+            place == .school && picked == nil && !schoolTypedByHand && text.filter(\.isLetter).count >= Self.searchFrom
+        }
+        public var isPreschoolListOpen: Bool {
+            place == .preschool && pickedPreschool == nil && !preschoolTypedByHand
+                && preschoolName.filter(\.isLetter).count >= Self.searchFrom
+        }
+        private var typedSchoolName: String? {
+            let name = text.trimmingCharacters(in: .whitespaces)
+            return schoolTypedByHand && !name.isEmpty ? name : nil
+        }
         /// The closures row's check is on.
         public var closuresIsOn: Bool { closuresRow == .closures(isOn: true) || closuresRow == .moeTerms(isOn: true) }
         /// The list opens from 2 letters, as on S2.
         static let searchFrom = 2
 
-        /// Under the field: "Preschool · {address}" after a pick, else the hint.
-        public var preschoolCaption: String { pickedPreschool?.caption ?? strings.tr("s2.preschool.hint") }
+        /// Under the field: "Preschool · {address}" after a pick, S2's typed line, else the hint.
+        public var preschoolCaption: String {
+            if let picked = pickedPreschool { return picked.caption }
+            return preschoolTypedByHand ? strings.tr("s2.preschool.typed") : strings.tr("s2.preschool.hint")
+        }
 
         public var closuresText: String {
             if case .moeTerms? = closuresRow { return strings.tr("s2.terms.moe") }
@@ -177,6 +196,7 @@ public struct ChangeSchoolFeature {
         /// Preschool's rows show "Save", which opens the card once the name and both times are in.
         public var canContinuePreschool: Bool {
             guard place == .preschool else { return false }
+            guard pickedPreschool != nil || preschoolTypedByHand else { return false }
             return !preschoolName.trimmingCharacters(in: .whitespaces).isEmpty && dropOff < pickUp
         }
         /// A time as the field prints it.
@@ -192,8 +212,16 @@ public struct ChangeSchoolFeature {
             var school: School
             switch place {
             case .school:
-                guard let entry = picked else { return nil }
-                school = School(entry: entry)
+                if let entry = picked {
+                    school = School(entry: entry)
+                } else if let name = typedSchoolName {
+                    // Typed by hand: S2's defaults (7:30–3:00, Latest 10 minutes after Arrive by).
+                    school = School(name: name, days: Weekday.schoolDays, start: School.defaultStart,
+                                    end: School.defaultEnd, arriveBy: School.defaultStart,
+                                    latest: School.defaultStart + School.defaultGrace)
+                } else {
+                    return nil
+                }
             case .preschool:
                 guard canContinuePreschool else { return nil }
                 // A centre from the list keeps its id, so its closures apply.
@@ -243,7 +271,7 @@ public struct ChangeSchoolFeature {
         public var dateValue: Date { max(date, today).date(calendar: calendar) }
         public var canSave: Bool {
             switch place {
-            case .school: return picked != nil
+            case .school: return picked != nil || typedSchoolName != nil
             case .preschool: return canContinuePreschool
             case .home: return currentPlace != .home || stored.pendingSchool != nil
             }
@@ -260,6 +288,7 @@ public struct ChangeSchoolFeature {
         public var goesToLabel: String { strings.tr("s2.goes") }
         public var schoolLabel: String { strings.tr("s2.school") }
         public var schoolPlaceholder: String { strings.tr("s2.school.placeholder") }
+        public var notListedTitle: String { strings.tr("s2.school.not_listed") }
         public var preschoolLabel: String { strings.tr("s2.preschool") }
         public var preschoolPlaceholder: String { strings.tr("s2.preschool.placeholder") }
         public var preschoolHint: String { strings.tr("s2.preschool.hint") }
@@ -308,6 +337,9 @@ public struct ChangeSchoolFeature {
         case picked(SchoolEntry)
         case placeTapped(Place)
         case preschoolNameChanged(String)
+        /// "Not in the list? Type the name" under the school or the preschool matches.
+        case schoolNotListedTapped
+        case preschoolNotListedTapped
         case preschoolPicked(SchoolEntry)
         /// The closures row: child care's check, or a kindergarten's MOE terms.
         case closuresRowTapped
@@ -389,7 +421,23 @@ public struct ChangeSchoolFeature {
             guard text != form.text else { return .none }
             form.text = text
             form.picked = nil
+            form.schoolTypedByHand = false
             form.matches = SchoolSearch.matches(text, in: form.directory)
+            return .none
+
+        case .schoolNotListedTapped:
+            // The typed name is the new school; "Starts on" opens as after a pick (the kid's year).
+            form.schoolTypedByHand = true
+            form.picked = nil
+            form.pickedYear = nil
+            form.matches = []
+            form.isCardOpen = form.canSave
+            return .none
+
+        case .preschoolNotListedTapped:
+            form.preschoolTypedByHand = true
+            form.pickedPreschool = nil
+            form.preschoolMatches = []
             return .none
 
         case let .picked(entry):
@@ -415,6 +463,8 @@ public struct ChangeSchoolFeature {
             form.text = ""
             form.matches = []
             form.preschoolMatches = []
+            form.schoolTypedByHand = false
+            form.preschoolTypedByHand = false
             // Design session 2026-11-15: At home goes straight to the "Starts on" card.
             if place == .home, form.canSave { form.isCardOpen = true }
             return .none
@@ -424,6 +474,7 @@ public struct ChangeSchoolFeature {
             guard name != form.preschoolName else { return .none }
             form.preschoolName = name
             form.pickedPreschool = nil
+            form.preschoolTypedByHand = false
             form.hoursSource = nil
             let letters = name.filter(\.isLetter).count
             form.preschoolMatches = letters >= Form.searchFrom ? SchoolSearch.matches(name, in: form.preschoolDirectory) : []
@@ -485,6 +536,7 @@ public struct ChangeSchoolFeature {
             guard form.place == .school else { return .none }
             form.picked = nil
             form.pickedYear = nil
+            form.schoolTypedByHand = false
             form.text = ""
             form.matches = []
             return .none
