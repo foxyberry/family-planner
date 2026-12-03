@@ -45,7 +45,7 @@ final class PreschoolsLiveTests: XCTestCase {
         XCTAssertNil(entries[2].hours, "no declared hours")
         XCTAssertEqual(entries.map(\.followsMoeTerms), [false, true, false], "kindergartens follow the MOE terms")
         XCTAssertEqual(entries.map(\.isUpcoming), [false, false, true])
-        XCTAssertEqual(entries[0].caption, "1 Example Road", "the address under the name")
+        XCTAssertEqual(entries[0].caption, "Preschool · 1 Example Road", "the address under the name")
     }
 
     func testOnlySourcesWithAnAttributionGetANotice() throws {
@@ -77,7 +77,18 @@ final class PreschoolsLiveTests: XCTestCase {
         }
         XCTAssertEqual(calendars.calendar(for: school("cc1"), age: 4), childCare)
         XCTAssertEqual(calendars.calendar(for: school("mk1"), age: 5), kindergarten)
+        var noTerms = school("mk1")
+        noTerms.usesMoeTerms = false
+        XCTAssertEqual(calendars.calendar(for: noTerms, age: 5), .none, "the MOE check off: public holidays only")
         XCTAssertEqual(calendars.calendar(for: school(nil), age: 4), .none, "typed by hand, no MOE terms: none")
+        var open = school("cc1")
+        open.closesOnSchoolHolidays = false
+        let withBreaks = SchoolCalendar(closed: [Day(year: 2026, month: 8, day: 10), Day(year: 2026, month: 9, day: 4)],
+                                        breaks: [Day(year: 2026, month: 9, day: 4): "Teachers' Day"])
+        let off = SchoolCalendars(moeLevels: [:], own: [:], moe: { _ in .none }, preschools: ["cc1": .childCare],
+                                  childCare: withBreaks)
+        XCTAssertEqual(off.calendar(for: open, age: 4), SchoolCalendar(closed: [Day(year: 2026, month: 8, day: 10)]),
+                       "the check off: open on Teachers' Day, still closed on the public holiday")
     }
 
     /// On a machine with the private files (`make private`): the whole list loads, with the

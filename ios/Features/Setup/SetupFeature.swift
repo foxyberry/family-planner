@@ -45,6 +45,8 @@ public struct SetupFeature {
         public var goingTab: KidEntry.ID?
         /// The bundled school lists, loaded once.
         public var directory: [SchoolEntry] = []
+        /// The Preschool search's list (issue 034): centres and international schools with early years.
+        public var preschoolDirectory: [SchoolEntry] = []
         public var isSaving = false
         public var saveFailed = false
         /// Start worked; setup is closing and never saves again.
@@ -151,7 +153,7 @@ public struct SetupFeature {
 
     public enum Action: Equatable {
         case task
-        case directoryLoaded([SchoolEntry])
+        case directoryLoaded(schools: [SchoolEntry], preschools: [SchoolEntry])
         case backTapped
         case nextTapped
         // S1
@@ -178,6 +180,8 @@ public struct SetupFeature {
         /// A time wheel moved.
         case timePicked(TimeRow, Date)
         case moeTermsToggled
+        /// Child care: "Off on Teachers' & Children's Day".
+        case closuresToggled
         case moeAnswered(Bool)
         // S3
         case goingTabTapped(KidEntry.ID)
@@ -228,10 +232,14 @@ public struct SetupFeature {
             case .task:
                 state.isTouchID = parentAuth.biometry() == .touchID
                 guard state.directory.isEmpty else { return .none }
-                return .run { [schoolDirectory] send in await send(.directoryLoaded(await schoolDirectory.schools())) }
+                return .run { [schoolDirectory] send in
+                    await send(.directoryLoaded(schools: await schoolDirectory.schools(),
+                                                preschools: await schoolDirectory.preschools()))
+                }
 
-            case let .directoryLoaded(schools):
+            case let .directoryLoaded(schools, preschools):
                 state.directory = schools
+                state.preschoolDirectory = preschools
                 return .none
 
             case .backTapped:
@@ -337,7 +345,7 @@ public struct SetupFeature {
                 updateSchool(&state) { school in
                     let kind: SchoolKind = place == .preschool ? .preschool : .school
                     guard school.kind != kind else { return }
-                    // A preschool has no list yet: its name is typed; a school starts from the search.
+                    // Each place searches its own list from an empty form.
                     school = SchoolForm()
                     school.kind = kind
                 }
@@ -365,7 +373,8 @@ public struct SetupFeature {
                     school.isListClosed = false
                 }
                 let open = state.tabKid?.school.isListOpen ?? false
-                let matches = open ? SchoolSearch.matches(text, in: state.directory) : []
+                let list = state.tabKid?.school.kind == .preschool ? state.preschoolDirectory : state.directory
+                let matches = open ? SchoolSearch.matches(text, in: list) : []
                 updateSchool(&state) { $0.matches = matches }
                 return .none
 
@@ -391,7 +400,12 @@ public struct SetupFeature {
                     }
                     school.hoursSource = source
                     school.websiteDays = entry.hours?.byWeekday ?? [:]
+                    if case let .preschool(type) = entry.kind { Self.prefill(&school, type: type, hours: entry.hours) }
                 }
+                return .none
+
+            case .closuresToggled:
+                updateSchool(&state) { $0.closesOnSchoolHolidays.toggle() }
                 return .none
 
             case .notInListTapped:
@@ -587,6 +601,22 @@ public struct SetupFeature {
         state.kids[id: id]?.school = school
     }
 
+    /// Spec S2 "Where the kid goes in the day": Drop-off and Pick-up as a suggestion from the
+    /// centre's declared hours ("From the ECDA listing"), else the type default ("ECDA standard
+    /// hours"), else blank (a kindergarten); closures on.
+    static func prefill(_ school: inout SchoolForm, type: SchoolEntry.PreschoolType, hours: SchoolHours?) {
+        let standard = type.standardHours
+        let start = hours?.start ?? standard?.start
+        school.start = start
+        // Per field: a listing with an opening time but no closing time takes the default's end.
+        school.end = hours?.end ?? standard?.end
+        school.arriveBy = start
+        school.latest = nil
+        school.hoursSource = hours != nil ? L10n.tr("s2.preschool.hours.listing")
+            : standard != nil ? L10n.tr("s2.preschool.hours.standard") : nil
+        school.closesOnSchoolHolidays = true
+    }
+
     private func updateGoing(_ state: inout State, _ change: (inout GoingForm) -> Void) {
         guard let id = state.goingKid?.id, var going = state.kids[id: id]?.going else { return }
         change(&going)
@@ -603,10 +633,14 @@ extension KidEntry {
             // Per-weekday hours as the school website states them, while the grown-up kept them.
             let dayHours = form.websiteDays.values.filter { form.days.contains($0.weekday) }
                 .sorted { $0.weekday < $1.weekday }
+            // A preschool typed by hand keeps no terms; one from the list keeps its id, so its
+            // closures apply (child care: the Teachers' Day and Children's Day check).
             return School(name: name, days: form.days, start: form.start ?? 0, end: form.end ?? 0,
-                          directoryID: preschool ? nil : form.picked?.id, usesMoeTerms: preschool ? nil : form.usesMoeTerms,
+                          directoryID: form.picked?.id,
+                          usesMoeTerms: preschool && form.picked == nil ? nil : form.usesMoeTerms,
                           arriveBy: preschool ? form.start : form.arriveBy, latest: preschool ? nil : form.latest,
-                          kind: form.kind, dayHours: dayHours.isEmpty ? nil : dayHours)
+                          kind: form.kind, dayHours: dayHours.isEmpty ? nil : dayHours,
+                          closesOnSchoolHolidays: form.preschoolType == .childCare ? form.closesOnSchoolHolidays : nil)
         } : nil
         return Kid(id: id, name: trimmedName, colorIndex: colorIndex, age: age ?? 0, schoolYear: nil, school: school,
                    face: face ?? "")

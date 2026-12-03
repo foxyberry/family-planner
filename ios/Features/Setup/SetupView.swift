@@ -277,7 +277,12 @@ private struct SchoolStep: View {
             VStack(alignment: .leading, spacing: sizing.captionGap) {
                 HStack(spacing: sizing(Spacing.s)) {
                     time(.start, width: sizing(180))
-                    MarkerIcon(.arrowRight, size: sizing(40), color: CrayonColor.softText)
+                    if school.kind == .preschool {
+                        // Spec S2: Drop-off, "pick-up", Pick-up, as the Arrive row (180 × 80, gap 16).
+                        Text(store.pickUpWord).crayonType(.caption).foregroundStyle(CrayonColor.softText)
+                    } else {
+                        MarkerIcon(.arrowRight, size: sizing(40), color: CrayonColor.softText)
+                    }
                     time(.end, width: sizing(180))
                 }
                 // The website caption shows only when the hours came from the site (user, 2026-11-21:
@@ -321,6 +326,17 @@ private struct SchoolStep: View {
                  control: control)
     }
 
+    /// The terms check: the MOE terms, or a child-care centre's closures.
+    private func check(isOn: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: sizing(Spacing.s)) {
+                CheckMark(isDone: isOn, size: 48)
+                Text(store.termsCheckText).crayonType(.body).foregroundStyle(CrayonColor.ink)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
     private func time(_ row: SetupFeature.TimeRow, width: CGFloat? = nil) -> some View {
         let label = store.state.timeLabel(row)
         return TimeField(label: label.text,
@@ -332,7 +348,7 @@ private struct SchoolStep: View {
         VStack(alignment: .leading, spacing: sizing.captionGap) {
             CrayonField(store.schoolPlaceholder,
                         text: Binding(get: { school.text }, set: { store.send(.schoolTextChanged($0)) })) {
-                if school.picked != nil { KitIcon(.actSchool, size: sizing(48)) }
+                if let icon = store.schoolFieldIcon { KitIcon(icon, size: sizing(48)) }
             }
             .frame(width: layout.schoolFieldWidth)
             .overlay(alignment: .topLeading) {
@@ -346,11 +362,13 @@ private struct SchoolStep: View {
             HStack(spacing: sizing(Spacing.xs)) {
                 if school.picked != nil { CheckMark(isDone: true, size: 32) }
                 Text(store.schoolCaption).crayonType(.caption).foregroundStyle(CrayonColor.softText)
-                if school.kind == .school {
-                    Button(store.dataSourcesTitle) { store.send(.dataSourcesTapped) }
-                        .crayonType(.caption).foregroundStyle(CrayonColor.link)
-                        .padding(.leading, sizing(Spacing.s))
-                }
+                    .lineLimit(store.schoolCaptionLineLimit)
+                    .truncationMode(.tail)
+                // Both lists are open data with licence notices.
+                Button(store.dataSourcesTitle) { store.send(.dataSourcesTapped) }
+                    .crayonType(.caption).foregroundStyle(CrayonColor.link)
+                    .padding(.leading, sizing(Spacing.s))
+                    .fixedSize()
             }
             // Hidden while the list sits on it above the keyboard (S2s, 2026-11-15).
             .opacity(keyboardIsUp && school.isListOpen ? 0 : 1)
@@ -372,13 +390,9 @@ private struct SchoolStep: View {
     @ViewBuilder private func termsRow(_ row: SchoolForm.TermsRow) -> some View {
         switch row {
         case let .check(isOn):
-            Button { store.send(.moeTermsToggled) } label: {
-                HStack(spacing: sizing(Spacing.s)) {
-                    CheckMark(isDone: isOn, size: 48)
-                    Text(store.termsCheckText).crayonType(.body).foregroundStyle(CrayonColor.ink)
-                }
-            }
-            .buttonStyle(.plain)
+            check(isOn: isOn) { store.send(.moeTermsToggled) }
+        case let .closures(isOn):
+            check(isOn: isOn) { store.send(.closuresToggled) }
         case .moe, .own:
             // Shown as the "Terms" text row above.
             EmptyView()

@@ -86,14 +86,27 @@ extension SetupFeature.State {
         tabKid?.school.kind == .preschool ? L10n.tr("s2.preschool.placeholder") : L10n.tr("s2.school.placeholder")
     }
 
-    /// The caption under the school field (spec S2).
+    /// The caption under the school field (spec S2); a picked preschool reads "Preschool · {address}".
     public var schoolCaption: String {
         guard let school = tabKid?.school else { return "" }
-        if school.kind == .preschool { return L10n.tr("s2.preschool.hint") }
+        let preschool = school.kind == .preschool
         if let picked = school.picked { return picked.caption }
-        if school.typedByHand { return L10n.tr("s2.school.typed") }
-        if school.isListOpen { return school.matches.isEmpty ? L10n.tr("s2.school.none") : L10n.tr("s2.school.pick") }
-        return L10n.tr("s2.school.hint")
+        if school.typedByHand { return preschool ? L10n.tr("s2.preschool.typed") : L10n.tr("s2.school.typed") }
+        if school.isListOpen {
+            if school.matches.isEmpty { return preschool ? L10n.tr("s2.preschool.none") : L10n.tr("s2.school.none") }
+            return preschool ? L10n.tr("s2.preschool.pick") : L10n.tr("s2.school.pick")
+        }
+        return preschool ? L10n.tr("s2.preschool.hint") : L10n.tr("s2.school.hint")
+    }
+
+    /// A picked preschool's caption is one line, cut with an ellipsis (spec S2: the street address).
+    public var schoolCaptionLineLimit: Int? { tabKid?.school.kind == .preschool ? 1 : nil }
+
+    /// The picture in the field after a pick: `playground` for a preschool (until a `preschool` kit
+    /// picture exists), the school building for a school.
+    public var schoolFieldIcon: KitSlot? {
+        guard let school = tabKid?.school, school.picked != nil else { return nil }
+        return school.kind == .preschool ? .playground : .actSchool
     }
 
     /// A field's time: the form's value (it starts on the defaults), or the default if one is unset.
@@ -155,7 +168,10 @@ extension SetupFeature.State {
     public var termsQuestion: String { L10n.tr("s2.terms.ask") }
     public var termsYes: String { L10n.tr("s2.terms.yes") }
     public var termsNotSure: String { L10n.tr("s2.terms.not_sure") }
-    public var termsCheckText: String { L10n.tr("s2.terms.moe") }
+    public var termsCheckText: String {
+        if case .closures? = tabKid?.school.termsRow { return L10n.tr("s2.preschool.closures") }
+        return L10n.tr("s2.terms.moe")
+    }
 
     /// The side column's medal captions, filled from Arrive by and Latest (spec S2 side column).
     public var medalCaptions: (gold: String, silver: String, bronze: String) {
@@ -297,7 +313,11 @@ extension SetupFeature.State {
         tabKid?.school.kind == .preschool ? strings.tr("s2.preschool") : strings.tr("s2.school")
     }
     public var daysLabel: String { strings.tr("s2.days") }
-    public var hoursLabel: String { strings.tr("s2.hours") }
+    /// "Hours" for a school; "Drop-off" for a preschool, whose row reads drop-off "pick-up" pick-up.
+    public var hoursLabel: String {
+        tabKid?.school.kind == .preschool ? strings.tr("s2.drop_off") : strings.tr("s2.hours")
+    }
+    public var pickUpWord: String { strings.tr("s2.pick_up") }
     public var arriveByLabel: String { strings.tr("s2.arrive_by") }
     public var latestWord: String { strings.tr("s2.latest") }
     /// The link after the school caption, and the result list's last row.
