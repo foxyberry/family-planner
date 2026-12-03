@@ -608,7 +608,8 @@ public struct SetupFeature {
         let standard = type.standardHours
         let start = hours?.start ?? standard?.start
         school.start = start
-        school.end = hours.map(\.end) ?? standard?.end
+        // Per field: a listing with an opening time but no closing time takes the default's end.
+        school.end = hours?.end ?? standard?.end
         school.arriveBy = start
         school.latest = nil
         school.hoursSource = hours != nil ? L10n.tr("s2.preschool.hours.listing")

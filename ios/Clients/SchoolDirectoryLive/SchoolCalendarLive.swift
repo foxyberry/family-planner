@@ -117,7 +117,8 @@ struct SchoolCalendars: Sendable {
     func calendar(for school: School, age: Int) -> SchoolCalendar {
         if let id = school.directoryID, let type = preschools[id] {
             switch type {
-            case .kindergarten: return moe(.kindergarten)
+            // "Use MOE school terms for holidays" off: public holidays only.
+            case .kindergarten: return school.usesMoeTerms == false ? .none : moe(.kindergarten)
             case .childCare:
                 // The check off: open on Teachers' Day and Children's Day (public holidays stay off).
                 guard school.closesOnSchoolHolidays == false else { return childCare }

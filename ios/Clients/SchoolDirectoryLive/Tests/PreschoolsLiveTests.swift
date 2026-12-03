@@ -77,6 +77,9 @@ final class PreschoolsLiveTests: XCTestCase {
         }
         XCTAssertEqual(calendars.calendar(for: school("cc1"), age: 4), childCare)
         XCTAssertEqual(calendars.calendar(for: school("mk1"), age: 5), kindergarten)
+        var noTerms = school("mk1")
+        noTerms.usesMoeTerms = false
+        XCTAssertEqual(calendars.calendar(for: noTerms, age: 5), .none, "the MOE check off: public holidays only")
         XCTAssertEqual(calendars.calendar(for: school(nil), age: 4), .none, "typed by hand, no MOE terms: none")
         var open = school("cc1")
         open.closesOnSchoolHolidays = false
