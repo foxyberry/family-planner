@@ -29,6 +29,7 @@ final class ChangeSchoolTests: XCTestCase {
             $0.scheduleStore.saveKid = { kid in savedKids.withValue { $0.append(kid) } }
             $0.scheduleStore.saveRoutine = { routine in savedRoutines.withValue { $0.append(routine) } }
             $0.schoolDirectory.schools = { directory }
+            $0.schoolDirectory.preschools = { [] }
             $0.schoolDirectory.calendar = { _, _ in .none }
         }
         store.exhaustivity = .off
@@ -218,6 +219,7 @@ final class ChangeSchoolTests: XCTestCase {
             $0.scheduleStore.saveKid = { kid in kids.withValue { $0.append(kid) } }
             $0.scheduleStore.saveRoutine = { routine in routines.withValue { $0.append(routine) } }
             $0.schoolDirectory.schools = { [] }
+            $0.schoolDirectory.preschools = { [] }
             $0.schoolDirectory.calendar = { _, _ in .none }
         }
         store.exhaustivity = .off
@@ -250,6 +252,105 @@ final class ChangeSchoolTests: XCTestCase {
         XCTAssertEqual(slice?.title, "Preschool")
         XCTAssertEqual(slice?.start, 510)
         XCTAssertEqual(slice?.end, 750)
+    }
+
+    // MARK: Preschool search (spec S2 "Where the kid goes in the day", issue 034; G7 uses S2's parts)
+
+    private let care = SchoolEntry(id: "example-care", name: "Example Care @ Maple Street", kind: .preschool(.childCare),
+                                   area: nil, hasPrimary: false, followsMoeTerms: false,
+                                   hours: SchoolHours(start: 420, end: 1110, checked: Day(year: 2026, month: 7, day: 17)),
+                                   address: "12 Maple Street", searchKeys: ["example care"])
+    private let kindergarten = SchoolEntry(id: "example-kindergarten", name: "Example Kindergarten",
+                                           kind: .preschool(.kindergarten), area: nil, hasPrimary: false,
+                                           followsMoeTerms: true, hours: nil, address: "4 Pine Lane",
+                                           searchKeys: ["example kindergarten"])
+
+    private func preschoolStore(kids: LockIsolated<[Kid]>, years: LockIsolated<[School]> = LockIsolated([]))
+        -> TestStoreOf<ChangeSchoolFeature> {
+        let store = TestStore(initialState: ChangeSchoolFeature.State(kid: SeedData.kidB.id, today: tuesday,
+                                                                      calendar: F.calendar)) {
+            ChangeSchoolFeature()
+        } withDependencies: { [care, kindergarten] in
+            $0.calendar = F.calendar
+            $0.scheduleStore.load = { ScheduleSnapshot(kids: SeedData.kids, routines: SeedData.routines, items: []) }
+            $0.scheduleStore.saveKid = { kid in kids.withValue { $0.append(kid) } }
+            $0.scheduleStore.saveRoutine = { _ in }
+            $0.schoolDirectory.schools = { [] }
+            $0.schoolDirectory.preschools = { [care, kindergarten] }
+            $0.schoolDirectory.calendar = { school, _ in
+                years.withValue { $0.append(school) }
+                return .none
+            }
+        }
+        store.exhaustivity = .off
+        return store
+    }
+
+    /// A child-care pick in G7: the address caption, Drop-off / Pick-up "From the ECDA listing", the
+    /// closures check; the saved place keeps the pick and the check.
+    func testAPreschoolFromTheListInG7() async {
+        let kids = LockIsolated<[Kid]>([]), years = LockIsolated<[School]>([])
+        let store = preschoolStore(kids: kids, years: years)
+        await store.send(.task)
+        await store.receive(\.loaded)
+        await store.send(.placeTapped(.preschool))
+        XCTAssertEqual(store.state.form.preschoolLabel, "Centre")
+        await store.send(.preschoolNameChanged("example"))
+        XCTAssertEqual(store.state.form.preschoolMatches.map(\.id), ["example-care", "example-kindergarten"])
+        await store.send(.preschoolPicked(care))
+        let form = store.state.form
+        XCTAssertEqual(form.preschoolName, "Example Care @ Maple Street")
+        XCTAssertTrue(form.preschoolMatches.isEmpty)
+        XCTAssertEqual(form.preschoolCaption, "Preschool · 12 Maple Street")
+        XCTAssertTrue(form.preschoolIsPicked)
+        XCTAssertEqual([form.dropOff, form.pickUp], [420, 1110])
+        XCTAssertEqual(form.hoursSource, "From the ECDA listing")
+        XCTAssertEqual(form.hoursLabel, "Drop-off")
+        XCTAssertEqual(form.closuresRow, .closures(isOn: true))
+        XCTAssertEqual(form.closuresText, "Off on Teachers' & Children's Day")
+        await store.send(.closuresRowTapped)
+        XCTAssertEqual(store.state.form.closuresRow, .closures(isOn: false))
+        await store.send(.preschoolSaveTapped)
+        await store.receive(\.pickedYearLoaded)
+        XCTAssertEqual(years.value.last?.directoryID, "example-care", "Next term counts in the centre's own year")
+        await store.send(.datePicked(Day(year: 2026, month: 12, day: 1).date(calendar: F.calendar)))
+        await store.send(.saveTapped)
+        await store.receive(\.saved)
+        let school = kids.value.last?.pendingSchool?.school
+        XCTAssertEqual(school?.kind, .preschool)
+        XCTAssertEqual(school?.directoryID, "example-care")
+        XCTAssertEqual(school?.closesOnSchoolHolidays, false)
+        XCTAssertEqual([school?.start, school?.end], [420, 1110])
+    }
+
+    /// A kindergarten keeps the times (it has no standard hours) with "Use MOE school terms for
+    /// holidays" on; typing again drops the pick, and a typed name still saves.
+    func testAKindergartenAndATypedNameInG7() async {
+        let kids = LockIsolated<[Kid]>([])
+        let store = preschoolStore(kids: kids)
+        await store.send(.task)
+        await store.receive(\.loaded)
+        await store.send(.placeTapped(.preschool))
+        await store.send(.preschoolNameChanged("example kin"))
+        await store.send(.preschoolPicked(kindergarten))
+        XCTAssertEqual([store.state.form.dropOff, store.state.form.pickUp], [450, 900], "no hours: the times stay")
+        XCTAssertNil(store.state.form.hoursSource)
+        XCTAssertEqual(store.state.form.closuresRow, .moeTerms(isOn: true))
+        XCTAssertEqual(store.state.form.closuresText, "Use MOE school terms for holidays")
+        await store.send(.dropOffPicked(Day(year: 2026, month: 1, day: 1).date(minute: 480, calendar: F.calendar)))
+        await store.send(.preschoolNameChanged("Example Garden"))
+        XCTAssertFalse(store.state.form.preschoolIsPicked, "typing drops the pick")
+        XCTAssertNil(store.state.form.closuresRow, "a typed name has no closures row")
+        XCTAssertTrue(store.state.form.canContinuePreschool)
+        await store.send(.preschoolSaveTapped)
+        await store.send(.datePicked(Day(year: 2026, month: 12, day: 1).date(calendar: F.calendar)))
+        await store.send(.saveTapped)
+        await store.receive(\.saved)
+        let school = kids.value.last?.pendingSchool?.school
+        XCTAssertEqual(school?.name, "Example Garden")
+        XCTAssertNil(school?.directoryID)
+        XCTAssertNil(school?.usesMoeTerms)
+        XCTAssertEqual(school?.start, 480)
     }
 }
 

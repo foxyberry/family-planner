@@ -68,6 +68,17 @@ public struct ChangeSchoolFeature {
         public var stored: Kid
         public var routines: [Routine]
         public var directory: [SchoolEntry]
+        /// Preschool's search (S2's list, issue 034): centres and early-years international schools.
+        public var preschoolDirectory: [SchoolEntry] = []
+        public var preschoolMatches: [SchoolEntry] = []
+        /// The centre picked from the list; typing again drops it (a typed name still saves).
+        public var pickedPreschool: SchoolEntry?
+        /// "From the ECDA listing" / "ECDA standard hours" while the times are the pick's suggestion.
+        public var hoursSource: String?
+        /// Child care: "Off on Teachers' & Children's Day".
+        public var closesOnSchoolHolidays = true
+        /// A kindergarten: "Use MOE school terms for holidays".
+        public var usesMoeTerms = true
         public var schoolYear: SchoolCalendar
         /// The picked school's own year (board G7: Next term is the new school's next term); nil
         /// until it loads, when the kid's year stands in.
@@ -129,6 +140,40 @@ public struct ChangeSchoolFeature {
             [(.school, strings.tr("s2.goes.school")), (.preschool, strings.tr("s2.goes.preschool")),
              (.home, strings.tr("s2.goes.home"))]
         }
+        /// The closures row under a picked centre (spec S2): child care's check, or a kindergarten's
+        /// MOE terms; none for a typed name or an international school.
+        public enum ClosuresRow: Equatable, Sendable {
+            case closures(isOn: Bool)
+            case moeTerms(isOn: Bool)
+        }
+
+        public var preschoolType: SchoolEntry.PreschoolType? {
+            guard case let .preschool(type)? = pickedPreschool?.kind else { return nil }
+            return type
+        }
+
+        public var closuresRow: ClosuresRow? {
+            switch preschoolType {
+            case .childCare?: .closures(isOn: closesOnSchoolHolidays)
+            case .kindergarten?: .moeTerms(isOn: usesMoeTerms)
+            case nil: nil
+            }
+        }
+
+        public var preschoolIsPicked: Bool { pickedPreschool != nil }
+        /// The closures row's check is on.
+        public var closuresIsOn: Bool { closuresRow == .closures(isOn: true) || closuresRow == .moeTerms(isOn: true) }
+        /// The list opens from 2 letters, as on S2.
+        static let searchFrom = 2
+
+        /// Under the field: "Preschool · {address}" after a pick, else the hint.
+        public var preschoolCaption: String { pickedPreschool?.caption ?? strings.tr("s2.preschool.hint") }
+
+        public var closuresText: String {
+            if case .moeTerms? = closuresRow { return strings.tr("s2.terms.moe") }
+            return strings.tr("s2.preschool.closures")
+        }
+
         /// Preschool's rows show "Save", which opens the card once the name and both times are in.
         public var canContinuePreschool: Bool {
             guard place == .preschool else { return false }
@@ -151,8 +196,15 @@ public struct ChangeSchoolFeature {
                 school = School(entry: entry)
             case .preschool:
                 guard canContinuePreschool else { return nil }
+                // A centre from the list keeps its id, so its closures apply.
+                let picked = pickedPreschool
                 school = School(name: preschoolName.trimmingCharacters(in: .whitespaces), days: Weekday.schoolDays,
-                                start: dropOff, end: pickUp, arriveBy: dropOff, kind: .preschool)
+                                start: dropOff, end: pickUp, directoryID: picked?.id,
+                                usesMoeTerms: picked.map { entry in
+                                    preschoolType == .kindergarten ? usesMoeTerms : entry.followsMoeTerms ?? false
+                                },
+                                arriveBy: dropOff, kind: .preschool,
+                                closesOnSchoolHolidays: preschoolType == .childCare ? closesOnSchoolHolidays : nil)
             case .home: return nil
             }
             school.bring = stored.school?.bring
@@ -211,7 +263,9 @@ public struct ChangeSchoolFeature {
         public var preschoolLabel: String { strings.tr("s2.preschool") }
         public var preschoolPlaceholder: String { strings.tr("s2.preschool.placeholder") }
         public var preschoolHint: String { strings.tr("s2.preschool.hint") }
-        public var hoursLabel: String { strings.tr("s2.hours") }
+        /// "Drop-off", with "pick-up" between the two times (S2's preschool row).
+        public var hoursLabel: String { strings.tr("s2.drop_off") }
+        public var pickUpWord: String { strings.tr("s2.pick_up") }
 
         /// The kid with the change, and the weekday template from its first day on the new hours.
         var change: (kid: Kid, routine: Routine?)? {
@@ -249,11 +303,14 @@ public struct ChangeSchoolFeature {
 
     public enum Action: Equatable {
         case task
-        case loaded(ScheduleSnapshot?, directory: [SchoolEntry], year: SchoolCalendar)
+        case loaded(ScheduleSnapshot?, directory: [SchoolEntry], preschools: [SchoolEntry], year: SchoolCalendar)
         case textChanged(String)
         case picked(SchoolEntry)
         case placeTapped(Place)
         case preschoolNameChanged(String)
+        case preschoolPicked(SchoolEntry)
+        /// The closures row: child care's check, or a kindergarten's MOE terms.
+        case closuresRowTapped
         case dropOffPicked(Date)
         case pickUpPicked(Date)
         case preschoolSaveTapped
@@ -292,18 +349,21 @@ public struct ChangeSchoolFeature {
                 return .run { [scheduleStore, schoolDirectory] send in
                     let snapshot = try? await scheduleStore.load()
                     let directory = await schoolDirectory.schools()
+                    let preschools = await schoolDirectory.preschools()
                     let family = await schoolDirectory.family(kids: snapshot?.kids ?? [], publicHolidays: [])
-                    await send(.loaded(snapshot, directory: directory, year: family.schools[kid] ?? .none))
+                    await send(.loaded(snapshot, directory: directory, preschools: preschools,
+                                       year: family.schools[kid] ?? .none))
                 }
 
-            case let .loaded(snapshot, directory, year):
+            case let .loaded(snapshot, directory, preschools, year):
                 guard let snapshot, let kid = snapshot.kids.first(where: { $0.id == state.kid }) else {
                     state.phase = .failed
                     return .none
                 }
-                state.phase = .ready(Form(stored: kid, routines: snapshot.routines, directory: directory,
-                                          schoolYear: year, today: state.today, calendar: state.calendar,
-                                          strings: state.strings))
+                var form = Form(stored: kid, routines: snapshot.routines, directory: directory,
+                                schoolYear: year, today: state.today, calendar: state.calendar, strings: state.strings)
+                form.preschoolDirectory = preschools
+                state.phase = .ready(form)
                 // Picked as a tap would pick it (At home goes straight to "Starts on").
                 guard let place = state.opensAt, place != Form.place(of: kid) else { return .none }
                 return state.updateForm { reduce(&$0, .placeTapped(place)) }
@@ -354,27 +414,71 @@ public struct ChangeSchoolFeature {
             form.pickedYear = nil
             form.text = ""
             form.matches = []
+            form.preschoolMatches = []
             // Design session 2026-11-15: At home goes straight to the "Starts on" card.
             if place == .home, form.canSave { form.isCardOpen = true }
             return .none
 
         case let .preschoolNameChanged(name):
+            // The field sends its text again when it loses focus: the same text keeps the pick.
             guard name != form.preschoolName else { return .none }
             form.preschoolName = name
+            form.pickedPreschool = nil
+            form.hoursSource = nil
+            let letters = name.filter(\.isLetter).count
+            form.preschoolMatches = letters >= Form.searchFrom ? SchoolSearch.matches(name, in: form.preschoolDirectory) : []
+            return .none
+
+        case let .preschoolPicked(entry):
+            form.pickedPreschool = entry
+            form.preschoolName = entry.name
+            form.preschoolMatches = []
+            form.closesOnSchoolHolidays = true
+            form.usesMoeTerms = entry.followsMoeTerms ?? false
+            // Spec S2: the centre's declared hours, else the type default; a kindergarten without
+            // either keeps the times as they are.
+            let standard: (start: Int, end: Int)? = if case let .preschool(type) = entry.kind { type.standardHours } else { nil }
+            if let hours = entry.hours {
+                form.dropOff = hours.start
+                form.pickUp = hours.end ?? standard?.end ?? form.pickUp
+                form.hoursSource = form.strings.tr("s2.preschool.hours.listing")
+            } else if let standard {
+                form.dropOff = standard.start
+                form.pickUp = standard.end
+                form.hoursSource = form.strings.tr("s2.preschool.hours.standard")
+            } else {
+                form.hoursSource = nil
+            }
+            return .none
+
+        case .closuresRowTapped:
+            switch form.closuresRow {
+            case .closures?: form.closesOnSchoolHolidays.toggle()
+            case .moeTerms?: form.usesMoeTerms.toggle()
+            case nil: break
+            }
             return .none
 
         case let .dropOffPicked(date):
             form.dropOff = Day.minute(of: date, calendar: form.calendar)
+            form.hoursSource = nil
             return .none
 
         case let .pickUpPicked(date):
             form.pickUp = Day.minute(of: date, calendar: form.calendar)
+            form.hoursSource = nil
             return .none
 
         case .preschoolSaveTapped:
             guard form.canContinuePreschool else { return .none }
             form.isCardOpen = true
-            return .none
+            // A centre from the list: Next term counts in its own year (a kindergarten's MOE terms).
+            guard form.pickedPreschool != nil, let school = form.newSchool else { return .none }
+            form.pickedYear = nil
+            let age = form.stored.age ?? 4
+            return .run { [schoolDirectory] send in
+                await send(.pickedYearLoaded(await schoolDirectory.calendar(school, age)))
+            }
 
         case .cardCancelled:
             form.isCardOpen = false
