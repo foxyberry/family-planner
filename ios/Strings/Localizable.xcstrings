@@ -3873,6 +3873,17 @@
         }
       }
     },
+    "s2.drop_off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drop-off"
+          }
+        }
+      }
+    },
     "s2.goes" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4049,6 +4060,17 @@
         }
       }
     },
+    "s2.pick_up" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "pick-up"
+          }
+        }
+      }
+    },
     "s2.preschool" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4056,6 +4078,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Preschool"
+          }
+        }
+      }
+    },
+    "s2.preschool.closures" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed on Teachers' Day and Children's Day"
           }
         }
       }
@@ -4071,6 +4104,50 @@
         }
       }
     },
+    "s2.preschool.hours.listing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From the ECDA listing"
+          }
+        }
+      }
+    },
+    "s2.preschool.hours.standard" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ECDA standard hours"
+          }
+        }
+      }
+    },
+    "s2.preschool.none" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No preschool with that name"
+          }
+        }
+      }
+    },
+    "s2.preschool.pick" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap your preschool"
+          }
+        }
+      }
+    },
     "s2.preschool.placeholder" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4078,6 +4155,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Preschool name"
+          }
+        }
+      }
+    },
+    "s2.preschool.typed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not from the preschool list"
           }
         }
       }

@@ -48,6 +48,14 @@ public enum FakeWorld {
                start: 450, end: 810, checked: "2026-11-09"),
     ]
 
+    /// The Preschool search's list (S2, issue 034): one child-care centre with declared hours.
+    public static let preschools = [
+        SchoolEntry(id: "example-preschool", name: "Example Preschool @ Maple Street", kind: .preschool(.childCare),
+                    area: nil, hasPrimary: false, followsMoeTerms: false,
+                    hours: SchoolHours(start: 420, end: 1110, checked: Day(year: 2026, month: 11, day: 9)),
+                    address: "12 Maple Street", searchKeys: ["example preschool"]),
+    ]
+
     /// The bus network and the school list as clients: what a journey's World and test mode install.
     public static func install(_ values: inout DependencyValues, stops: [Stop] = stops,
                                services: [String] = services, schools: [School] = schools) {
@@ -67,6 +75,7 @@ public enum FakeWorld {
 
         let directory = entries(schools)
         values.schoolDirectory.schools = { directory }
+        values.schoolDirectory.preschools = { preschools }
         values.schoolDirectory.calendar = { _, _ in .none }
         values.schoolDirectory.updated = { nil }
         values.schoolDirectory.sources = { [] }

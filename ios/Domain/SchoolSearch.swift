@@ -96,8 +96,9 @@ public struct SchoolEntry: Identifiable, Hashable, Sendable {
             if followsMoeTerms == false { text = L10n.tr("s2.school.with_area", text, L10n.tr("s2.school.own_terms")) }
             return text
         case .preschool:
-            // The centre's address under its name (spec S2: a brand's centres differ only there).
-            return address ?? L10n.tr("s2.goes.preschool")
+            // "Preschool · {street address}" (spec S2: a brand's centres differ only there).
+            let tag = L10n.tr("s2.goes.preschool")
+            return address.map { L10n.tr("s2.school.with_area", tag, $0) } ?? tag
         }
     }
 }

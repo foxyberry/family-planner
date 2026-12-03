@@ -35,6 +35,9 @@ public struct School: Hashable, Codable, Sendable {
     public var latest: Int?
     /// nil (stored before preschools existed) is a school.
     public var kind: SchoolKind?
+    /// Child care from the preschool list: "Closed on Teachers' Day and Children's Day" (S2, issue
+    /// 034); nil for every other school, and for child care it means on.
+    public var closesOnSchoolHolidays: Bool?
     /// Hours per weekday when they differ (from the school website); nil means `start`–`end` every day.
     public var dayHours: [SchoolDayHours]?
     /// School's own Bring (board G4, F2): checked in the window before leaving for school.
@@ -44,7 +47,7 @@ public struct School: Hashable, Codable, Sendable {
 
     public init(name: String, days: Set<Weekday>, start: Int, end: Int, directoryID: String? = nil,
                 usesMoeTerms: Bool? = nil, arriveBy: Int? = nil, latest: Int? = nil, kind: SchoolKind? = nil,
-                dayHours: [SchoolDayHours]? = nil) {
+                dayHours: [SchoolDayHours]? = nil, closesOnSchoolHolidays: Bool? = nil) {
         self.name = name
         self.days = days
         self.start = start
@@ -55,6 +58,7 @@ public struct School: Hashable, Codable, Sendable {
         self.latest = latest
         self.kind = kind
         self.dayHours = dayHours
+        self.closesOnSchoolHolidays = closesOnSchoolHolidays
     }
 
     public var isPreschool: Bool { kind == .preschool }

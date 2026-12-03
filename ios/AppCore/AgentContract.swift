@@ -178,7 +178,12 @@ public enum AgentContract {
         case "schoolTextChanged": return string("text").map { .schoolTextChanged($0) }
         case "schoolPicked":
             // A missing school is a world without the journey's fixtures (FakeWorld); the refusal says so.
-            return string("school").flatMap { id in setup.directory.first { $0.id == id } }.map { .schoolPicked($0) }
+            return string("school").flatMap { id in
+                (setup.directory + setup.preschoolDirectory).first { $0.id == id }
+            }.map { .schoolPicked($0) }
+        case "goesToTapped":
+            let places: [String: GoesTo] = ["school": .school, "preschool": .preschool, "home": .home]
+            return string("place").flatMap { places[$0] }.map { .goesToTapped($0) }
         case "wayPicked": return string("way").flatMap(Way.init(rawValue:)).map { .wayPicked($0) }
         case "stopTextChanged": return string("text").map { .stopSearch(.textChanged($0)) }
         case "busTapped": return string("bus").map { .serviceTapped($0) }
@@ -262,7 +267,7 @@ extension AgentContract {
             "nameChanged": ["kid": "int", "text": "string"], "ageChanged": ["kid": "int", "text": "string"],
             "faceTapped": ["kid": "int", "face": "string"], "addKidTapped": [:], "removeKidTapped": ["kid": "int"],
             "removeConfirmed": [:], "removeCancelled": [:], "nextTapped": [:], "schoolTextChanged": ["text": "string"],
-            "schoolPicked": ["school": "string"], "wayPicked": ["way": "walk|bus|car|taxi|shuttle"],
+            "schoolPicked": ["school": "string"], "goesToTapped": ["place": "school|preschool|home"], "wayPicked": ["way": "walk|bus|car|taxi|shuttle"],
             "stopTextChanged": ["text": "string"], "busTapped": ["bus": "string"], "walkChanged": ["minutes": "int"],
         ],
         "home": ["clockHeld": [:], "missionsTapped": [:]],

@@ -63,7 +63,7 @@ public struct SchoolForm: Equatable, Sendable {
     /// Letters typed before the list opens.
     public static let searchFrom = 2
 
-    /// School: the search form; preschool: a typed name, days and hours only (spec S2).
+    /// School: the school list; preschool: the preschool list, days and drop-off / pick-up (spec S2).
     public var kind: SchoolKind = .school
     public var text = ""
     public var picked: SchoolEntry?
@@ -86,6 +86,8 @@ public struct SchoolForm: Equatable, Sendable {
     public var usesMoeTerms = false
     /// The pill tapped for that question (nil: none yet).
     public var moeAnswer: Bool?
+    /// Child care: "Closed on Teachers' Day and Children's Day" (on until the grown-up turns it off).
+    public var closesOnSchoolHolidays = true
 
     public init() {}
 
@@ -99,14 +101,14 @@ public struct SchoolForm: Equatable, Sendable {
     }
 
     public var name: String? {
-        if kind == .school, let picked { return picked.name }
+        if let picked { return picked.name }
         let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return (typedByHand || kind == .preschool) && !typed.isEmpty ? typed : nil
+        return typedByHand && !typed.isEmpty ? typed : nil
     }
 
     /// The list is open from 2 letters until a school is picked or typed by hand.
     public var isListOpen: Bool {
-        kind == .school && picked == nil && !typedByHand && !isListClosed
+        picked == nil && !typedByHand && !isListClosed
             && text.filter(\.isLetter).count >= Self.searchFrom
     }
 
@@ -129,12 +131,28 @@ public struct SchoolForm: Equatable, Sendable {
         case own(breaks: Int)
         /// Not known or typed by hand: "Does your school follow the MOE term dates?" (Yes / Not sure).
         case ask(answer: Bool?)
-        /// After "Yes": the MOE check, which the grown-up can turn off again.
+        /// After "Yes": the MOE check, which the grown-up can turn off again. A kindergarten from
+        /// the preschool list starts with it on.
         case check(isOn: Bool)
+        /// Child care from the preschool list: "Closed on Teachers' Day and Children's Day".
+        case closures(isOn: Bool)
+    }
+
+    /// The picked entry's preschool type (nil for a school, an international school or none).
+    public var preschoolType: SchoolEntry.PreschoolType? {
+        guard case let .preschool(type)? = picked?.kind else { return nil }
+        return type
     }
 
     public var termsRow: TermsRow? {
-        guard kind == .school else { return nil }
+        // Spec S2 "Where the kid goes in the day": closures follow the centre's type; a preschool
+        // typed by hand has no row.
+        switch preschoolType {
+        case .childCare?: return .closures(isOn: closesOnSchoolHolidays)
+        case .kindergarten?: return .check(isOn: usesMoeTerms)
+        case nil: break
+        }
+        guard kind == .school || picked != nil else { return nil }
         if let picked {
             switch picked.followsMoeTerms {
             case true?: return .moe

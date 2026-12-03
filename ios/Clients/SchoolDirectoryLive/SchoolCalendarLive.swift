@@ -118,7 +118,10 @@ struct SchoolCalendars: Sendable {
         if let id = school.directoryID, let type = preschools[id] {
             switch type {
             case .kindergarten: return moe(.kindergarten)
-            case .childCare: return childCare
+            case .childCare:
+                // The check off: open on Teachers' Day and Children's Day (public holidays stay off).
+                guard school.closesOnSchoolHolidays == false else { return childCare }
+                return SchoolCalendar(closed: childCare.closed.subtracting(childCare.breaks.keys))
             }
         }
         if let id = school.directoryID, let level = moeLevels[id] {

@@ -45,7 +45,8 @@ final class SchoolDirectoryLiveTests: XCTestCase {
     func testTheLicencesNoticesAreThere() async {
         let sources = await SchoolDirectory.live.sources()
         // The MOE list and its geocoding first; a private build adds the preschool list's notices.
-        XCTAssertGreaterThanOrEqual(sources.count, 2)
+        let preschools = await SchoolDirectory.live.preschools()
+        if preschools.isEmpty { XCTAssertEqual(sources.count, 2) } else { XCTAssertGreaterThan(sources.count, 2) }
         XCTAssertTrue(sources[0].attribution.contains("data.gov.sg"))
         XCTAssertTrue(sources[1].licenceURL.contains("onemap"))
     }

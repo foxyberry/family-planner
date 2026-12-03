@@ -32,17 +32,30 @@ final class SetupTests: XCTestCase {
     private let international = SchoolEntry(
         id: "example-international", name: "Example International School", kind: .other(curriculum: "IB PYP"),
         area: nil, hasPrimary: true, followsMoeTerms: false, hours: nil, breakCount: 3, searchKeys: ["eis"])
+    /// The Preschool search's list (issue 034): made-up centres.
+    private let care = SchoolEntry(
+        id: "example-care", name: "Example Care @ Maple Street", kind: .preschool(.childCare), area: nil,
+        hasPrimary: false, followsMoeTerms: false,
+        hours: SchoolHours(start: 420, end: 1110, checked: Day(year: 2026, month: 7, day: 17)),
+        address: "12 Maple Street", searchKeys: ["example care"])
+    private let careNoHours = SchoolEntry(
+        id: "example-care-2", name: "Example Care @ Oak Road", kind: .preschool(.childCare), area: nil,
+        hasPrimary: false, followsMoeTerms: false, hours: nil, address: "3 Oak Road", searchKeys: ["example care"])
+    private let kindergarten = SchoolEntry(
+        id: "example-kindergarten", name: "Example Kindergarten", kind: .preschool(.kindergarten), area: nil,
+        hasPrimary: false, followsMoeTerms: true, hours: nil, address: "4 Pine Lane", searchKeys: ["example kindergarten"])
 
     private func store(saved: LockIsolated<[ScheduleSnapshot]> = LockIsolated([]))
         -> TestStoreOf<SetupFeature> {
         let store = TestStore(initialState: SetupFeature.State(firstKid: first, calendar: calendar)) {
             SetupFeature()
-        } withDependencies: { [school, international, now, calendar] in
+        } withDependencies: { [school, international, care, careNoHours, kindergarten, now, calendar] in
             $0.calendar = calendar
             $0.date.now = now
             $0.continuousClock = ImmediateClock()
             $0.uuid = .incrementing
             $0.schoolDirectory.schools = { [school, international] }
+            $0.schoolDirectory.preschools = { [care, careNoHours, kindergarten] }
             $0.scheduleStore.replaceFamily = { family in saved.withValue { $0.append(family) } }
             $0.bus.stop = { code in code == "00000" ? BusStop(code: code, name: "Example Stop", road: "Example Rd") : nil }
             $0.bus.arrivals = { _ in
@@ -258,10 +271,11 @@ final class SetupTests: XCTestCase {
         await store.send(.schoolPicked(international))
         XCTAssertEqual(store.state.tabKid?.school.end, 900)
         XCTAssertTrue(store.state.canGoNext)
-        // Preschool: a typed name only.
+        // Preschool typed by hand: the name only.
         await store.send(.goesToTapped(.preschool))
         XCTAssertFalse(store.state.canGoNext)
         await store.send(.schoolTextChanged("Example Preschool"))
+        await store.send(.notInListTapped)
         XCTAssertTrue(store.state.tabKid?.school.isComplete ?? false)
         XCTAssertTrue(store.state.canGoNext)
         XCTAssertEqual(store.state.timeLabel(.end).text, "3:00 pm")
@@ -320,8 +334,10 @@ final class SetupTests: XCTestCase {
         await store.send(.goesToTapped(.preschool))
         XCTAssertEqual(store.state.schoolLabel, "Preschool", "the field's label follows the place")
         await store.send(.schoolTextChanged("Example Preschool"))
-        XCTAssertTrue(store.state.tabKid?.school.matches.isEmpty ?? false, "no list for preschools")
-        XCTAssertNil(store.state.tabKid?.school.termsRow)
+        XCTAssertTrue(store.state.tabKid?.school.isListOpen ?? false, "the preschool list opens")
+        XCTAssertFalse(store.state.canGoNext, "a name from the list or typed by hand")
+        await store.send(.notInListTapped)
+        XCTAssertNil(store.state.tabKid?.school.termsRow, "typed by hand: no closures row")
         XCTAssertTrue(store.state.canGoNext, "a name is enough: the hours start on the defaults")
         await store.send(.timeChanged(.start, 480))
         await store.send(.timeChanged(.end, 720))
@@ -336,6 +352,112 @@ final class SetupTests: XCTestCase {
         XCTAssertEqual(kid?.school?.kind, .preschool)
         XCTAssertEqual(kid?.school?.name, "Example Preschool")
         XCTAssertEqual(saved.value.first?.routines.first?.blocks.first { $0.kind == .school }?.title, "Preschool")
+    }
+
+    /// Kid B (3) on S2 with Preschool picked.
+    private func preschoolTab(_ store: TestStoreOf<SetupFeature>) async {
+        await store.send(.nameChanged(first, "Kid B"))
+        await store.send(.ageChanged(first, "3"))
+        await store.send(.faceTapped(first, "kidGirl"))
+        await store.send(.nextTapped)
+        await store.send(.goesToTapped(.preschool))
+    }
+
+    /// Spec S2 "Where the kid goes in the day" (issue 034): the Preschool search lists the centres
+    /// only, name over "Preschool · {address}", never the schools.
+    func testThePreschoolSearchListsCentres() async {
+        let store = store()
+        await store.send(.task)
+        await store.receive(\.directoryLoaded)
+        await preschoolTab(store)
+        XCTAssertEqual(store.state.schoolPlaceholder, "Preschool name")
+        await store.send(.schoolTextChanged("example"))
+        XCTAssertEqual(store.state.tabKid?.school.matches.map(\.id), ["example-care", "example-care-2", "example-kindergarten"])
+        XCTAssertEqual(store.state.tabKid?.school.matches.first?.caption, "Preschool · 12 Maple Street")
+        await store.send(.goesToTapped(.school))
+        await store.send(.schoolTextChanged("example"))
+        XCTAssertEqual(store.state.tabKid?.school.matches.map(\.id), ["example-international", "example-primary"],
+                       "the school search keeps its list")
+    }
+
+    /// A child-care pick: its declared hours as Drop-off / Pick-up "From the ECDA listing", the
+    /// playground picture, the address caption and "Closed on Teachers' Day and Children's Day" on.
+    func testAChildCarePickPrefillsHoursAndClosures() async {
+        let saved = LockIsolated<[ScheduleSnapshot]>([])
+        let store = store(saved: saved)
+        await store.send(.task)
+        await store.receive(\.directoryLoaded)
+        await preschoolTab(store)
+        await store.send(.schoolTextChanged("example care"))
+        await store.send(.schoolPicked(care))
+        let form = store.state.tabKid?.school
+        XCTAssertEqual(form?.name, "Example Care @ Maple Street")
+        XCTAssertEqual(store.state.schoolCaption, "Preschool · 12 Maple Street")
+        XCTAssertEqual(store.state.schoolFieldIcon, .playground)
+        XCTAssertEqual(store.state.hoursLabel, "Drop-off")
+        XCTAssertEqual(store.state.pickUpWord, "pick-up")
+        XCTAssertEqual([form?.start, form?.end], [420, 1110])
+        XCTAssertEqual(form?.hoursSource, "From the ECDA listing")
+        XCTAssertEqual(form?.termsRow, .closures(isOn: true))
+        XCTAssertEqual(store.state.termsCheckText, "Closed on Teachers' Day and Children's Day")
+        await store.send(.closuresToggled)
+        XCTAssertEqual(store.state.tabKid?.school.termsRow, .closures(isOn: false))
+        XCTAssertTrue(store.state.canGoNext)
+        await store.send(.nextTapped)
+        await store.send(.wayPicked(.walk))
+        await store.send(.nextTapped)
+        await store.send(.nextTapped)
+        await store.receive(\.delegate.finished)
+        let school = saved.value.first?.kids.first?.school
+        XCTAssertEqual(school?.kind, .preschool)
+        XCTAssertEqual(school?.directoryID, "example-care", "the pick is kept, so its closures apply")
+        XCTAssertEqual(school?.closesOnSchoolHolidays, false)
+        XCTAssertEqual([school?.start, school?.end, school?.arriveBy], [420, 1110, 420])
+    }
+
+    /// Child care without declared hours takes "ECDA standard hours" (07:00–19:00); editing a time
+    /// removes the caption.
+    func testChildCareWithoutHoursTakesTheStandardHours() async {
+        let store = store()
+        await store.send(.task)
+        await store.receive(\.directoryLoaded)
+        await preschoolTab(store)
+        await store.send(.schoolTextChanged("example care"))
+        await store.send(.schoolPicked(careNoHours))
+        XCTAssertEqual([store.state.tabKid?.school.start, store.state.tabKid?.school.end], [420, 1140])
+        XCTAssertEqual(store.state.tabKid?.school.hoursSource, "ECDA standard hours")
+        await store.send(.timeChanged(.end, 1080))
+        XCTAssertNil(store.state.tabKid?.school.hoursSource)
+    }
+
+    /// A kindergarten: no standard hours, so Drop-off and Pick-up start blank, and "Use MOE school
+    /// terms for holidays" is on.
+    func testAKindergartenStartsBlankWithMoeTerms() async {
+        let saved = LockIsolated<[ScheduleSnapshot]>([])
+        let store = store(saved: saved)
+        await store.send(.task)
+        await store.receive(\.directoryLoaded)
+        await preschoolTab(store)
+        await store.send(.schoolTextChanged("example kindergarten"))
+        await store.send(.schoolPicked(kindergarten))
+        XCTAssertNil(store.state.tabKid?.school.start)
+        XCTAssertNil(store.state.tabKid?.school.end)
+        XCTAssertNil(store.state.tabKid?.school.hoursSource)
+        XCTAssertTrue(store.state.timeLabel(.start).isPlaceholder)
+        XCTAssertFalse(store.state.canGoNext, "a kindergarten's times are the grown-up's to set")
+        XCTAssertEqual(store.state.tabKid?.school.termsRow, .check(isOn: true))
+        await store.send(.timeChanged(.start, 480))
+        await store.send(.timeChanged(.end, 720))
+        XCTAssertTrue(store.state.canGoNext)
+        await store.send(.nextTapped)
+        await store.send(.wayPicked(.walk))
+        await store.send(.nextTapped)
+        await store.send(.nextTapped)
+        await store.receive(\.delegate.finished)
+        let school = saved.value.first?.kids.first?.school
+        XCTAssertEqual(school?.usesMoeTerms, true)
+        XCTAssertEqual(school?.directoryID, "example-kindergarten")
+        XCTAssertNil(school?.closesOnSchoolHolidays)
     }
 
     /// A debug link over an existing family: Start asks first, and Cancel saves nothing.
